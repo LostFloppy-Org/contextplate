@@ -1,5 +1,10 @@
 # ContextPlate
 
+[![CI](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml/badge.svg)](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/contextplate)](https://pypi.org/project/contextplate/)
+[![Python](https://img.shields.io/pypi/pyversions/contextplate)](https://pypi.org/project/contextplate/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Boilerplate for agent context.** Declare it once; render it for every harness.
 
 ```bash
@@ -109,6 +114,18 @@ Formats were checked against each vendor's documentation; see [docs/harnesses.md
 | `ctxplate enable/disable <harness>` | Edit the harness list and sync |
 | `ctxplate list` | Show harnesses, presets, and modules |
 
+### In CI and pre-commit
+
+Fail builds when generated files drift: run `ctxplate sync --check` in CI, or add the hook to `.pre-commit-config.yaml`:
+
+```yaml
+- repo: https://github.com/deepskpathak/contextplate
+  rev: v0.1.0
+  hooks:
+    - id: ctxplate-sync-check
+    - id: ctxplate-doctor        # optional
+```
+
 ## Configuration
 
 See [docs/configuration.md](docs/configuration.md) for every key and the canonical file formats. A taste:
@@ -152,4 +169,6 @@ Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.
 
 ## License
 
-[MIT No Attribution](LICENSE). Generated files are yours, with no notice required.
+[MIT](LICENSE).
+
+The files ContextPlate generates or copies into your project (AGENTS.md blocks, rules, skills, roles, hooks, configs, and starter docs) are yours. Use them under any license you like, with no attribution or license notice required.

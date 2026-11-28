@@ -4,4 +4,6 @@ This project follows the [Contributor Covenant, version 2.1](https://www.contrib
 
 In short: be respectful, assume good intent, and focus on the work. Harassment of any kind is not tolerated.
 
-Report unacceptable behavior to the maintainers at <MAINTAINER_EMAIL>. Reports are handled confidentially.
+## Reporting
+
+Report unacceptable behavior privately to the maintainer, [@deepskpathak](https://github.com/deepskpathak). Reports are handled confidentially. Please do not report conduct issues in public issues or discussions.

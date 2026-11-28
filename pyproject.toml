@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextplate"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Boilerplate for agent context. Declare it once. Render it for Claude Code, Codex, Copilot, Cursor, Gemini CLI, and any AGENTS.md tool."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT-0"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "ContextPlate contributors" }]
 keywords = ["agents", "AGENTS.md", "claude-code", "codex", "copilot", "cursor", "gemini-cli", "agent-skills", "scaffolding", "context-engineering"]
@@ -26,7 +26,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff==0.17.6"]  # exact ruff pin keeps formatting identical locally and in CI; Dependabot bumps it
 
 [project.scripts]
 ctxplate = "contextplate.cli:main"
@@ -35,7 +35,11 @@ contextplate = "contextplate.cli:main"
 [project.urls]
 Homepage = "https://github.com/deepskpathak/contextplate"
 Issues = "https://github.com/deepskpathak/contextplate/issues"
-Changelog = "https://github.com/deepskpathak/contextplate/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/deepskpathak/contextplate/blob/master/CHANGELOG.md"
+Documentation = "https://github.com/deepskpathak/contextplate/tree/master/docs"
+
+[tool.hatch.version]
+path = "src/contextplate/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/contextplate"]

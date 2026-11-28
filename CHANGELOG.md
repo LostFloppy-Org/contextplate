@@ -1,11 +1,15 @@
 # Changelog
 
-All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
+All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
+
+Release process: set the date on the version heading below, then tag (see CONTRIBUTING.md). The release workflow refuses a tag whose version has no dated entry here.
+
+## [Unreleased]
 
 ## [0.1.0] - Unreleased
 
 ### Added
-- `init`, `adopt`, `sync`, `doctor`, `enable`, `disable`, `list` commands.
+- `init`, `adopt`, `sync`, `doctor`, `enable`, `disable`, `list` commands (`ctxplate`, also installed as `contextplate`).
 - Adapters for Claude Code, OpenAI Codex, GitHub Copilot, Cursor, Gemini CLI, and Aider; any `AGENTS.md`-aware tool works without one.
 - Neutral source formats: scoped rules (`paths`), Agent Skills with `metadata` hints, roles with neutral tools and model tiers, one MCP server definition for every harness.
 - Ownership tracking (`.agents/contextplate.lock.json`), managed blocks, and JSON merging so user edits are never overwritten.
@@ -13,3 +17,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - Presets: generic, python, node, go, rust, jvm. Modules: docs, work, ai_app, hooks, check_script.
 - `adopt` importers for CLAUDE.md, .cursorrules, Claude/Cursor/Copilot rules, skills, commands, subagents, and MCP configs, with backups.
 - `doctor` checks for context budget, unfilled placeholders, skill portability, and drift.
+- pre-commit hooks for other repos: `ctxplate-sync-check` and `ctxplate-doctor`.
+- MIT license. Files ContextPlate generates in your project carry no license or attribution requirement.
+
+[Unreleased]: https://github.com/deepskpathak/contextplate/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/deepskpathak/contextplate/releases/tag/v0.1.0

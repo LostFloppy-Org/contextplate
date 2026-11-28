@@ -1,13 +1,14 @@
 # Contributing
 
-Thanks for helping. Small, focused pull requests are easiest to review.
+Thanks for helping. Small, focused pull requests are easiest to review. The default branch is `master`.
 
 ## Setup
 
 ```bash
-git clone https://github.com/deepskpathak/contextplate && cd ContextPlate
+git clone https://github.com/deepskpathak/contextplate && cd contextplate
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]" pyyaml
+pre-commit install                               # optional: ruff + sync check before each commit
 ./scripts/check.sh                               # ruff + pytest (Git Bash or WSL on Windows)
 ```
 
@@ -32,5 +33,19 @@ Add an entry to `presets.PRESETS` with `detect`, `commands`, `format`, `source_p
 
 ## Releasing (maintainers)
 
-1. Update `CHANGELOG.md` and the version in `pyproject.toml` and `src/contextplate/__init__.py`.
-2. Tag `vX.Y.Z` and push. The release workflow builds and publishes to PyPI through trusted publishing.
+The version lives in one place: `__version__` in `src/contextplate/__init__.py`. Publishing uses PyPI trusted publishing from `.github/workflows/release.yml` (environment `pypi`), so no API token is stored anywhere.
+
+1. Make sure CI is green on `master`.
+2. Bump `__version__` (SemVer: patch for fixes, minor for new harnesses or features, major for breaking changes to the config, lock file, or block markers).
+3. In `CHANGELOG.md`, move items from `[Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section and update the compare links at the bottom.
+4. Optional dry run: Actions > release > Run workflow. It builds, tests, and checks the package without publishing.
+5. Commit, then tag and push:
+   ```bash
+   git commit -am "Release vX.Y.Z"
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin master vX.Y.Z
+   ```
+6. Approve the `pypi` deployment when GitHub asks (Actions > the release run > Review deployments).
+7. The workflow publishes to PyPI with signed attestations, then creates the GitHub release with notes copied from the changelog.
+
+If a release fails after the PyPI upload, do not reuse the version number. PyPI never accepts the same version twice; bump to the next patch version.

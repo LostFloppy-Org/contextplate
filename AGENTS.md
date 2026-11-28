@@ -17,6 +17,12 @@ A dependency-free Python CLI that renders one harness-neutral agent context (`AG
 - A new harness format needs a link to the vendor's docs in the PR and in `docs/harnesses.md`.
 - Anything rendered into always-loaded files costs every user tokens. Keep it short.
 
+## Workflow
+
+- Default branch is `master`. CI must pass before merging.
+- User-visible changes get a line under `[Unreleased]` in `CHANGELOG.md`.
+- Releases follow the checklist in `CONTRIBUTING.md` (version lives only in `src/contextplate/__init__.py`).
+
 ## Boundaries
 
 - Do not add runtime dependencies.

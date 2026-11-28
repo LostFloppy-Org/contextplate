@@ -1,0 +1,17 @@
+# Contributor hooks. Install once with: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: ctxplate-sync-check
+        name: agent context is in sync (ctxplate sync --check)
+        entry: ctxplate sync --check
+        language: system
+        pass_filenames: false
+        files: ^(AGENTS\.md|CLAUDE\.md|\.agents/|src/contextplate/templates/)

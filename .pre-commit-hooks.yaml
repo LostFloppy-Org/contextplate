@@ -1,0 +1,21 @@
+# Hooks other repositories can use. In your .pre-commit-config.yaml:
+#
+#   - repo: https://github.com/deepskpathak/contextplate
+#     rev: v0.1.0
+#     hooks:
+#       - id: ctxplate-sync-check   # fail the commit if generated files are stale
+#       - id: ctxplate-doctor       # optional: budget, placeholders, portability
+- id: ctxplate-sync-check
+  name: ContextPlate files are in sync
+  description: Fails when files generated from AGENTS.md and .agents/ are out of date. Fix with `ctxplate sync`.
+  entry: ctxplate sync --check
+  language: python
+  pass_filenames: false
+  files: ^(AGENTS\.md|CLAUDE\.md|\.agents/)
+- id: ctxplate-doctor
+  name: ContextPlate doctor
+  description: Checks the always-loaded context budget, placeholders, skill portability, and drift.
+  entry: ctxplate doctor
+  language: python
+  pass_filenames: false
+  files: ^(AGENTS\.md|CLAUDE\.md|\.agents/)
