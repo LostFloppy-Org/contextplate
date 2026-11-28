@@ -6,7 +6,7 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-11-28
 
 ### Added
 - `init`, `adopt`, `sync`, `doctor`, `enable`, `disable`, `list` commands (`ctxplate`, also installed as `contextplate`).
