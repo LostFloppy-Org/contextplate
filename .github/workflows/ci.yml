@@ -1,0 +1,69 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]" pyyaml
+      - run: pytest
+      - name: Lint
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Repo context is in sync
+        if: matrix.os == 'ubuntu-latest'
+        run: ctxplate sync --check
+
+  formatter-roundtrip:
+    # Repo-wide formatters must not make generated files drift.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e . ruff
+      - name: prettier on a node project
+        run: |
+          ctxplate init "$RUNNER_TEMP/n" --harness all --preset node --no-git
+          cd "$RUNNER_TEMP/n" && npx --yes prettier@3 --write . && ctxplate sync --check
+      - name: ruff on a python project
+        run: |
+          ctxplate init "$RUNNER_TEMP/p" --harness all --preset python --no-git
+          cd "$RUNNER_TEMP/p" && ruff format . && ctxplate sync --check
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build
+      - run: python -m build
+      - name: Install the wheel and smoke test
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
+          /tmp/v/bin/ctxplate init /tmp/smoke --harness all --no-git
+          /tmp/v/bin/ctxplate doctor -C /tmp/smoke

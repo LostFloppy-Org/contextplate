@@ -1,0 +1,28 @@
+name: Bug report
+description: Something ContextPlate did wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Command you ran, what you expected, what you got. Include `ctxplate sync --dry-run -v` output if relevant.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ContextPlate version
+      placeholder: ctxplate --version
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Python version, and harness (with version)
+      placeholder: macOS 15, Python 3.13, Claude Code 2.x
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant part of .agents/contextplate.toml
+      render: toml

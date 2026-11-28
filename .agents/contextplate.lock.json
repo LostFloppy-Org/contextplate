@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "files": {
+    ".agents/hooks/config.json": {
+      "strategy": "owned",
+      "sha": "d7e9e5b60e5cad8a"
+    },
+    ".agents/hooks/format.py": {
+      "strategy": "owned",
+      "sha": "ced12ec38ab251f6"
+    },
+    ".agents/hooks/guard.py": {
+      "strategy": "owned",
+      "sha": "2df1e0f11c8d45be"
+    },
+    ".agents/hooks/session_context.py": {
+      "strategy": "owned",
+      "sha": "13a1cc64b26e9cfd"
+    },
+    ".claude/agents/researcher.md": {
+      "strategy": "owned",
+      "sha": "a1d44ad35f215256"
+    },
+    ".claude/agents/reviewer.md": {
+      "strategy": "owned",
+      "sha": "29ee228264b94f7e"
+    },
+    ".claude/agents/test-runner.md": {
+      "strategy": "owned",
+      "sha": "26e5b573eb081023"
+    },
+    ".claude/settings.json": {
+      "strategy": "json",
+      "managed": {
+        "$schema": "https://json.schemastore.org/claude-code-settings.json",
+        "permissions": {
+          "deny": [
+            "Read(.env)",
+            "Read(.env.*)",
+            "Read(!.env.example)",
+            "Edit(.env)",
+            "Edit(.env.*)",
+            "Edit(!.env.example)",
+            "Edit(./.git/**)",
+            "Edit(package-lock.json)",
+            "Edit(pnpm-lock.yaml)",
+            "Edit(yarn.lock)",
+            "Edit(bun.lock)",
+            "Edit(bun.lockb)",
+            "Edit(poetry.lock)",
+            "Edit(uv.lock)",
+            "Edit(Cargo.lock)",
+            "Edit(go.sum)",
+            "Edit(Gemfile.lock)",
+            "Edit(composer.lock)"
+          ],
+          "allow": [
+            "Bash(./scripts/check.sh)",
+            "Bash(./scripts/check.sh *)"
+          ]
+        },
+        "hooks": {
+          "SessionStart": [
+            {
+              "matcher": "startup|clear|compact",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/session_context.py\""
+                }
+              ]
+            }
+          ],
+          "PreToolUse": [
+            {
+              "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/guard.py\""
+                }
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "matcher": "Edit|Write|MultiEdit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/format.py\""
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "created": false
+    },
+    ".codex/agents/researcher.toml": {
+      "strategy": "owned",
+      "sha": "2eaffab1987dd22b"
+    },
+    ".codex/agents/reviewer.toml": {
+      "strategy": "owned",
+      "sha": "2c6d528ce06e5c3f"
+    },
+    ".codex/agents/test-runner.toml": {
+      "strategy": "owned",
+      "sha": "375f480055f2bcb4"
+    },
+    ".cursor/agents/researcher.md": {
+      "strategy": "owned",
+      "sha": "5f70b0d8858f26b9"
+    },
+    ".cursor/agents/reviewer.md": {
+      "strategy": "owned",
+      "sha": "0b4e0ce5fe426ece"
+    },
+    ".cursor/agents/test-runner.md": {
+      "strategy": "owned",
+      "sha": "f486328e059899f7"
+    },
+    ".gemini/agents/researcher.md": {
+      "strategy": "owned",
+      "sha": "c54cd6911b6d8438"
+    },
+    ".gemini/agents/reviewer.md": {
+      "strategy": "owned",
+      "sha": "6cb73716af27aa0a"
+    },
+    ".gemini/agents/test-runner.md": {
+      "strategy": "owned",
+      "sha": "051a459788a2eff9"
+    },
+    ".gemini/settings.json": {
+      "strategy": "json",
+      "managed": {
+        "context": {
+          "fileName": [
+            "AGENTS.md",
+            "GEMINI.md"
+          ]
+        }
+      },
+      "created": false
+    },
+    ".github/agents/researcher.agent.md": {
+      "strategy": "owned",
+      "sha": "907b0bbddc0ed404"
+    },
+    ".github/agents/reviewer.agent.md": {
+      "strategy": "owned",
+      "sha": "878b1e0ca74e4a28"
+    },
+    ".github/agents/test-runner.agent.md": {
+      "strategy": "owned",
+      "sha": "2bbf1707d19cbc14"
+    },
+    ".gitignore": {
+      "strategy": "block",
+      "blocks": [
+        "agents"
+      ],
+      "created": false
+    },
+    "AGENTS.md": {
+      "strategy": "block",
+      "blocks": [
+        "commands",
+        "index"
+      ],
+      "created": false
+    },
+    "CLAUDE.md": {
+      "strategy": "block",
+      "blocks": [
+        "claude"
+      ],
+      "created": false
+    },
+    "scripts/check.sh": {
+      "strategy": "owned",
+      "sha": "4702be2681b7bd97"
+    }
+  },
+  "generator": "ctxplate 0.1.0"
+}

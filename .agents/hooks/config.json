@@ -1,0 +1,47 @@
+{
+  "no_edit": [
+    ".env",
+    ".env.*",
+    "!.env.example",
+    ".git/**",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+    "poetry.lock",
+    "uv.lock",
+    "Cargo.lock",
+    "go.sum",
+    "Gemfile.lock",
+    "composer.lock"
+  ],
+  "generated": [
+    ".agents/hooks/config.json",
+    ".agents/hooks/format.py",
+    ".agents/hooks/guard.py",
+    ".agents/hooks/session_context.py",
+    ".claude/agents/researcher.md",
+    ".claude/agents/reviewer.md",
+    ".claude/agents/test-runner.md",
+    ".codex/agents/researcher.toml",
+    ".codex/agents/reviewer.toml",
+    ".codex/agents/test-runner.toml",
+    ".cursor/agents/researcher.md",
+    ".cursor/agents/reviewer.md",
+    ".cursor/agents/test-runner.md",
+    ".gemini/agents/researcher.md",
+    ".gemini/agents/reviewer.md",
+    ".gemini/agents/test-runner.md",
+    ".github/agents/researcher.agent.md",
+    ".github/agents/reviewer.agent.md",
+    ".github/agents/test-runner.agent.md",
+    "scripts/check.sh"
+  ],
+  "format": {
+    "*.py": "ruff format -q {file}"
+  },
+  "session": {
+    "max_lines": 40
+  }
+}

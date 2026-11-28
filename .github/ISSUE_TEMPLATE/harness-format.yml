@@ -1,0 +1,22 @@
+name: Harness format change or new harness
+description: A tool changed its file format, or you want a new tool supported
+labels: [harness]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Link to the official documentation for the format
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What ContextPlate should write (paths, fields, an example file)
+    validations:
+      required: true
