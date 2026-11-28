@@ -140,3 +140,19 @@ def test_preserves_claude_only_tools_and_existing_formatter(tmp_path: Path):
     assert (
         not (root / "docs").exists() and not (root / ".agents/agents/reviewer.md").exists()
     )  # --minimal
+
+
+@pytest.mark.parametrize("minimal", [False, True])
+def test_detects_ai_app_folders(tmp_path: Path, minimal: bool):
+    root = tmp_path / "ai"
+    (root / "prompts").mkdir(parents=True)
+    (root / "evals").mkdir()
+    (root / "prompts/system.md").write_text("You are helpful.\n", encoding="utf-8")
+    extra = ["--minimal"] if minimal else []
+    assert run("adopt", str(root), "--harness", "claude", *extra, "--apply") == 0
+    cfg = read_toml(root / ".agents/contextplate.toml")
+    assert cfg["modules"]["ai_app"] is not minimal
+    deny = read_json(root / ".claude/settings.json")["permissions"]["deny"]
+    assert ("Read(./data/raw/**)" in deny) is not minimal
+    assert read(root / "prompts/system.md") == "You are helpful.\n"
+    assert run("sync", "--check", "-C", str(root)) == 0

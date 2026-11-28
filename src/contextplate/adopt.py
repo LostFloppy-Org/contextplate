@@ -161,6 +161,13 @@ def plan(
         commands["check"] = "./scripts/check.sh"
         p.notes.append("Kept your existing scripts/check.sh and set it as the check command.")
 
+    ai_dirs = [d for d in ("prompts", "evals") if (root / d).is_dir()]
+    if ai_dirs and not minimal:
+        modules["ai_app"] = True
+        p.notes.append(
+            f"Found {' and '.join(d + '/' for d in ai_dirs)}; turned on the ai_app module."
+        )
+
     settings = root / ".claude" / "settings.json"
     if settings.is_file():
         try:

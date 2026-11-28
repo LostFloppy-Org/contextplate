@@ -11,6 +11,8 @@ from pathlib import Path
 from . import CONFIG_PATH, __version__, adopt, doctor, writer
 from .adapters import build_context, build_outputs
 from .config import (
+    AI_APP_NO_EDIT,
+    AI_APP_NO_READ,
     DEFAULT_MODULES,
     HARNESSES,
     MODULES,
@@ -33,6 +35,13 @@ CLI_NAMES = {
     "aider": ["aider"],
 }
 DEFAULT_HARNESSES = ["claude", "codex", "copilot", "cursor", "gemini"]
+
+
+def _module_protect(cfg: Config) -> None:
+    """Add the protect patterns that come with enabled modules."""
+    if cfg.module("ai_app"):
+        cfg.no_read += AI_APP_NO_READ
+        cfg.no_edit += AI_APP_NO_EDIT
 
 
 def _parse_list(value: str | None, valid: dict, what: str) -> list[str] | None:
@@ -112,11 +121,7 @@ def cmd_init(args) -> int:
         commands={**commands_for(preset), "check": ""},
         format=dict(PRESETS[preset]["format"]),
     )
-    if modules["ai_app"]:
-        from .config import AI_APP_NO_EDIT, AI_APP_NO_READ
-
-        cfg.no_read += AI_APP_NO_READ
-        cfg.no_edit += AI_APP_NO_EDIT
+    _module_protect(cfg)
     (root / ".agents").mkdir(exist_ok=True)
     writer.write_text(root / CONFIG_PATH, render(cfg))
     created = 0
@@ -177,6 +182,7 @@ def cmd_adopt(args) -> int:
         format=dict(PRESETS[p.preset]["format"]) if p.keep_formatter else {},
         mcp=p.mcp,
     )
+    _module_protect(cfg)
     writer.write_text(root / CONFIG_PATH, render(cfg))
     print(f"  wrote {CONFIG_PATH}")
     do_sync(root)
