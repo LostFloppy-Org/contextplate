@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ContextPlate: agent context, declared once</title>
+  <meta name="description" content="ContextPlate keeps one AGENTS.md plus .agents/ source of truth and renders the native files for Claude Code, Codex, Copilot, Cursor, Gemini CLI and Aider. Zero dependencies.">
+  <meta property="og:title" content="ContextPlate: agent context, declared once">
+  <meta property="og:description" content="One source of truth for coding-agent context. Rendered natively for every harness.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="ContextPlate home">
+        <img src="favicon.svg" alt="" width="26" height="26">
+        <span>ContextPlate</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#why">Why</a>
+        <a href="#harnesses">Harnesses</a>
+        <a href="#quickstart">Quick start</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/deepskpathak/contextplate">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="glow" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <p class="eyebrow"><span class="dot"></span> Open source · MIT · zero runtime dependencies</p>
+        <h1>Agent context,<br><span class="grad">declared once.</span></h1>
+        <p class="lede">
+          ContextPlate keeps one harness-neutral source of truth, <code>AGENTS.md</code> plus <code>.agents/</code>,
+          and renders the native files every coding agent expects. It never overwrites a file you edited.
+        </p>
+
+        <div class="install" data-tabs>
+          <div class="tabs" role="tablist" aria-label="Install with">
+            <button role="tab" aria-selected="true" data-cmd="pipx install contextplate">pipx</button>
+            <button role="tab" aria-selected="false" data-cmd="uvx contextplate init my-app">uvx</button>
+            <button role="tab" aria-selected="false" data-cmd="pip install contextplate">pip</button>
+          </div>
+          <div class="cmd">
+            <span class="prompt" aria-hidden="true">$</span>
+            <code id="install-cmd">pipx install contextplate</code>
+            <button class="copy" type="button" data-copy="#install-cmd" aria-label="Copy install command">Copy</button>
+          </div>
+        </div>
+
+        <div class="cta">
+          <a class="btn btn-primary" href="#quickstart">Get started</a>
+          <a class="btn btn-ghost" href="https://github.com/deepskpathak/contextplate/tree/master/docs">Read the docs</a>
+        </div>
+      </div>
+
+      <!-- Works with -->
+      <div class="wrap works">
+        <p>Renders natively for</p>
+        <ul>
+          <li>Claude Code</li>
+          <li>OpenAI Codex</li>
+          <li>GitHub Copilot</li>
+          <li>Cursor</li>
+          <li>Gemini CLI</li>
+          <li>Aider</li>
+          <li class="muted">+ any <code>AGENTS.md</code> tool</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">How it works</p>
+          <h2>You edit one place. Every tool reads its own format.</h2>
+        </div>
+
+        <div class="flow">
+          <div class="panel">
+            <div class="panel-bar"><span></span><span></span><span></span><em>you edit</em></div>
+<pre><span class="f">AGENTS.md</span>
+.agents/
+├── <span class="f">contextplate.toml</span>
+├── rules/<span class="f">*.md</span>
+├── skills/*/<span class="f">SKILL.md</span>
+└── agents/<span class="f">*.md</span></pre>
+          </div>
+
+          <div class="arrow" aria-hidden="true">
+            <code>ctxplate sync</code>
+            <svg viewBox="0 0 120 24" width="120" height="24"><path d="M0 12h112" stroke="url(#ag)" stroke-width="2"/><path d="M104 4l10 8-10 8" fill="none" stroke="#a78bfa" stroke-width="2"/><defs><linearGradient id="ag"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs></svg>
+          </div>
+
+          <div class="panel">
+            <div class="panel-bar"><span></span><span></span><span></span><em>each tool reads</em></div>
+<pre><span class="c">CLAUDE.md</span>, .claude/rules/, .claude/agents/
+.cursor/rules/<span class="c">*.mdc</span>, .cursor/agents/
+.github/instructions/, .github/agents/
+.codex/agents/<span class="c">*.toml</span>, .codex/config.toml
+.gemini/settings.json, .gemini/agents/
+.aider.conf.yml, .mcp.json</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why -->
+    <section class="section" id="why">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Why ContextPlate</p>
+          <h2>Context is a system, not a single file.</h2>
+          <p class="sub">Keeping six tools in sync by hand drifts within a week. ContextPlate does the translation and keeps the budget honest.</p>
+        </div>
+
+        <div class="grid">
+          <article class="card">
+            <div class="icon" aria-hidden="true">⇄</div>
+            <h3>Every tool wants different files</h3>
+            <p>Scoped rules use <code>paths</code> in Claude Code, <code>globs</code> in Cursor and <code>applyTo</code> in Copilot. Subagents are Markdown in one tool and TOML in another. Write it once in a neutral format.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">◔</div>
+            <h3>Context is a budget</h3>
+            <p>Always-loaded files cost tokens on every turn. Keep that layer small and move the rest into rules, skills and subagents that load only when relevant. <code>ctxplate doctor</code> measures it.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">⛨</div>
+            <h3>Instructions ask, config enforces</h3>
+            <p>Protected paths become real permission rules and a pre-edit guard hook, not a sentence the model may ignore.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">✎</div>
+            <h3>Your edits win</h3>
+            <p>A hash is recorded for every generated file. Change one and sync reports a conflict and leaves it alone. Formatter whitespace is not a conflict.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">▤</div>
+            <h3>Managed blocks, not takeovers</h3>
+            <p>In files you own, only a marked block is edited. In JSON configs, keys are merged and later removed only if ContextPlate added them.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">◇</div>
+            <h3>Zero dependencies</h3>
+            <p>Pure standard-library Python 3.11+. Hooks are small, local scripts with no network and no telemetry. Read them in <code>.agents/hooks/</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tiers -->
+    <section class="section alt" id="tiers">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Four context tiers</p>
+          <h2>Load the right thing at the right time.</h2>
+        </div>
+        <ol class="tiers">
+          <li><span class="n">1</span><div><h3>Always on</h3><p><code>AGENTS.md</code>, imported by <code>CLAUDE.md</code>. Every token, every turn, so keep it short.</p></div></li>
+          <li><span class="n">2</span><div><h3>On demand</h3><p>Scoped rules, skills and <code>docs/</code>. Loaded when a matching file is touched or a skill fits.</p></div></li>
+          <li><span class="n">3</span><div><h3>Session state</h3><p><code>work/handoff.md</code> plus a git snapshot injected at start, after <code>/clear</code> and after compaction.</p></div></li>
+          <li><span class="n">4</span><div><h3>Isolated</h3><p>Roles run as subagents in their own context window. Only a summary comes back.</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Harness matrix -->
+    <section class="section" id="harnesses">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Supported harnesses</p>
+          <h2>Native output for each tool.</h2>
+          <p class="sub">Formats are checked against each vendor's documentation. See <a href="https://github.com/deepskpathak/contextplate/blob/master/docs/harnesses.md">docs/harnesses.md</a> for sources and caveats.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col"></th><th scope="col">Instructions</th><th scope="col">Scoped rules</th><th scope="col">Skills</th><th scope="col">Subagents</th><th scope="col">MCP</th><th scope="col">Hooks</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Claude Code</th><td><code>CLAUDE.md</code> → <code>AGENTS.md</code></td><td><code>.claude/rules/</code></td><td><code>.claude/skills/</code></td><td><code>.claude/agents/</code></td><td><code>.mcp.json</code></td><td>guard, snapshot, format</td></tr>
+              <tr><th scope="row">Codex</th><td><code>AGENTS.md</code></td><td class="dim">index</td><td><code>.agents/skills/</code></td><td><code>.codex/agents/*.toml</code></td><td><code>.codex/config.toml</code></td><td class="dim">·</td></tr>
+              <tr><th scope="row">Copilot</th><td><code>AGENTS.md</code></td><td><code>.github/instructions/</code></td><td><code>.agents/skills/</code></td><td><code>.github/agents/</code></td><td><code>.mcp.json</code></td><td class="dim">·</td></tr>
+              <tr><th scope="row">Cursor</th><td><code>AGENTS.md</code></td><td><code>.cursor/rules/*.mdc</code></td><td><code>.agents/skills/</code></td><td><code>.cursor/agents/</code></td><td><code>.cursor/mcp.json</code></td><td class="dim">·</td></tr>
+              <tr><th scope="row">Gemini CLI</th><td><code>.gemini/settings.json</code></td><td class="dim">index</td><td><code>.agents/skills/</code></td><td><code>.gemini/agents/</code></td><td><code>.gemini/settings.json</code></td><td class="dim">·</td></tr>
+              <tr><th scope="row">Aider</th><td><code>.aider.conf.yml</code></td><td class="dim">index</td><td class="dim">·</td><td class="dim">·</td><td class="dim">·</td><td class="dim">·</td></tr>
+              <tr><th scope="row">Anything else</th><td><code>AGENTS.md</code></td><td class="dim">index</td><td><code>.agents/skills/</code></td><td class="dim">role file</td><td class="dim">·</td><td class="dim">·</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note"><strong>index</strong> means a short "Load on demand" list in <code>AGENTS.md</code> points the tool at <code>.agents/rules/</code>.</p>
+      </div>
+    </section>
+
+    <!-- Quick start -->
+    <section class="section alt" id="quickstart">
+      <div class="wrap two">
+        <div>
+          <p class="kicker">Quick start</p>
+          <h2>New project or existing repo, about a minute.</h2>
+          <ul class="checks">
+            <li><strong>Scaffold</strong> a project with presets for Python, Node, Go, Rust and JVM.</li>
+            <li><strong>Adopt</strong> an existing repo. Dry run by default; originals are moved to <code>.agents/imported/*.bak</code>, never deleted.</li>
+            <li><strong>Sync</strong> after editing anything in <code>.agents/</code>.</li>
+            <li><strong>Guard CI</strong> with <code>ctxplate sync --check</code> or the pre-commit hook.</li>
+          </ul>
+          <p class="note">Requires Python 3.11+. No runtime dependencies.</p>
+        </div>
+
+        <div class="panel term">
+          <div class="panel-bar"><span></span><span></span><span></span><em>terminal</em></div>
+<pre><span class="cm"># new project</span>
+<span class="p">$</span> ctxplate init my-app --preset python
+
+<span class="cm"># existing repository</span>
+<span class="p">$</span> ctxplate adopt            <span class="cm"># shows what would change</span>
+<span class="p">$</span> ctxplate adopt --apply
+
+<span class="cm"># day to day</span>
+<span class="p">$</span> ctxplate sync
+<span class="p">$</span> ctxplate doctor           <span class="cm"># budget, drift, portability</span>
+<span class="p">$</span> ctxplate enable cursor</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Commands + config -->
+    <section class="section" id="commands">
+      <div class="wrap two">
+        <div>
+          <p class="kicker">Commands</p>
+          <h2>Small surface, predictable behavior.</h2>
+          <dl class="cmds">
+            <div><dt><code>init [dir]</code></dt><dd>Scaffold a new project. <code>--preset</code>, <code>--harness</code>, <code>--with</code> / <code>--without</code>.</dd></div>
+            <div><dt><code>adopt [dir]</code></dt><dd>Organize an existing repo. Dry run unless <code>--apply</code>.</dd></div>
+            <div><dt><code>sync</code></dt><dd>Regenerate harness files. <code>--check</code> for CI, <code>--dry-run</code>, <code>--force</code>.</dd></div>
+            <div><dt><code>doctor</code></dt><dd>Context budget, placeholders, skill portability, drift.</dd></div>
+            <div><dt><code>enable / disable</code></dt><dd>Edit the harness list and sync.</dd></div>
+            <div><dt><code>list</code></dt><dd>Show harnesses, presets and modules.</dd></div>
+          </dl>
+        </div>
+        <div class="panel">
+          <div class="panel-bar"><span></span><span></span><span></span><em>.agents/contextplate.toml</em></div>
+<pre>harnesses = [<span class="s">"claude"</span>, <span class="s">"codex"</span>, <span class="s">"cursor"</span>]
+
+<span class="k">[project]</span>
+name = <span class="s">"my-app"</span>
+preset = <span class="s">"python"</span>
+
+<span class="k">[commands]</span>
+test = <span class="s">"pytest -q"</span>
+lint = <span class="s">"ruff check ."</span>
+
+<span class="k">[protect]</span>
+no_read = [<span class="s">".env"</span>, <span class="s">".env.*"</span>]
+no_edit = [<span class="s">".git/**"</span>, <span class="s">"uv.lock"</span>]
+
+<span class="k">[mcp.servers.docs]</span>
+url = <span class="s">"https://mcp.context7.com/mcp"</span></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section alt" id="faq">
+      <div class="wrap narrow">
+        <div class="section-head">
+          <p class="kicker">FAQ</p>
+          <h2>Common questions</h2>
+        </div>
+        <details>
+          <summary>Should I commit the generated files?</summary>
+          <p>Yes. Teammates and cloud agents read them directly, and nobody needs ContextPlate installed to benefit. Run <code>ctxplate sync --check</code> in CI to catch drift.</p>
+        </details>
+        <details>
+          <summary>Can I edit a generated file?</summary>
+          <p>You can, and ContextPlate will not overwrite it. The better path is to edit the source in <code>.agents/</code> so every tool gets the change.</p>
+        </details>
+        <details>
+          <summary>Does it work on Windows?</summary>
+          <p>Yes. Set <code>[hooks] python = "py"</code> (or <code>"python"</code>) and run <code>scripts/check.sh</code> from Git Bash or WSL.</p>
+        </details>
+        <details>
+          <summary>A tool changed its format. What now?</summary>
+          <p>Open an issue with a link to the vendor's docs. Adapters are small, single-file modules, so fixes are quick.</p>
+        </details>
+        <details>
+          <summary>Who owns the generated files?</summary>
+          <p>You do. Everything ContextPlate generates or copies into your project is yours to use under any license, with no attribution required.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="section final">
+      <div class="wrap narrow center">
+        <h2>Declare it once. <span class="grad">Render it everywhere.</span></h2>
+        <div class="cmd cmd-lg">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code id="final-cmd">pipx install contextplate &amp;&amp; ctxplate init my-app</code>
+          <button class="copy" type="button" data-copy="#final-cmd" aria-label="Copy command">Copy</button>
+        </div>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/deepskpathak/contextplate">Star on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/deepskpathak/contextplate/blob/master/CONTRIBUTING.md">Contribute</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>ContextPlate · MIT License</span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/deepskpathak/contextplate">GitHub</a>
+        <a href="https://github.com/deepskpathak/contextplate/tree/master/docs">Docs</a>
+        <a href="https://github.com/deepskpathak/contextplate/blob/master/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/deepskpathak/contextplate/issues">Issues</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
