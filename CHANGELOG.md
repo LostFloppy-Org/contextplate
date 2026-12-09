@@ -6,6 +6,10 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ## [Unreleased]
 
+### Fixed
+- Set `pythonpath = ["src"]` in `pyproject.toml` so `pytest` and `./scripts/check.sh` run cleanly without an editable install.
+- Updated `README.md` pre-commit snippet to `v0.1.1` and removed pre-release install comment.
+
 ## [0.1.1] - 2026-11-29
 
 ### Fixed

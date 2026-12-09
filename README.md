@@ -39,7 +39,6 @@ Requires Python 3.11+. No runtime dependencies.
 
 ```bash
 pipx install contextplate         # or: uvx contextplate ... (command: ctxplate)
-# before the first PyPI release: pipx install git+https://github.com/deepskpathak/contextplate
 
 # New project
 ctxplate init my-app --preset python          # harnesses default to the agent CLIs on your PATH
@@ -120,7 +119,7 @@ Fail builds when generated files drift: run `ctxplate sync --check` in CI, or ad
 
 ```yaml
 - repo: https://github.com/deepskpathak/contextplate
-  rev: v0.1.0
+  rev: v0.1.1
   hooks:
     - id: ctxplate-sync-check
     - id: ctxplate-doctor        # optional
