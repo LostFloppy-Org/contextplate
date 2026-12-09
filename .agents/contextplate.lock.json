@@ -3,15 +3,15 @@
   "files": {
     ".agents/hooks/config.json": {
       "strategy": "owned",
-      "sha": "d7e9e5b60e5cad8a"
+      "sha": "975a63c35a593e1a"
     },
     ".agents/hooks/format.py": {
       "strategy": "owned",
-      "sha": "ced12ec38ab251f6"
+      "sha": "5d55591230757253"
     },
     ".agents/hooks/guard.py": {
       "strategy": "owned",
-      "sha": "2df1e0f11c8d45be"
+      "sha": "23d6c0b1787f4250"
     },
     ".agents/hooks/session_context.py": {
       "strategy": "owned",
@@ -121,6 +121,30 @@
       "strategy": "owned",
       "sha": "f486328e059899f7"
     },
+    ".cursor/hooks.json": {
+      "strategy": "json",
+      "managed": {
+        "version": 1,
+        "hooks": {
+          "beforeReadFile": [
+            {
+              "command": "python3 .agents/hooks/guard.py"
+            }
+          ],
+          "preToolUse": [
+            {
+              "command": "python3 .agents/hooks/guard.py"
+            }
+          ],
+          "afterFileEdit": [
+            {
+              "command": "python3 .agents/hooks/format.py"
+            }
+          ]
+        }
+      },
+      "created": true
+    },
     ".gemini/agents/researcher.md": {
       "strategy": "owned",
       "sha": "c54cd6911b6d8438"
@@ -157,6 +181,10 @@
       "strategy": "owned",
       "sha": "2bbf1707d19cbc14"
     },
+    ".github/hooks/contextplate.json": {
+      "strategy": "owned",
+      "sha": "9a5355b5dd90ef3d"
+    },
     ".gitignore": {
       "strategy": "block",
       "blocks": [
@@ -184,5 +212,5 @@
       "sha": "4702be2681b7bd97"
     }
   },
-  "generator": "ctxplate 0.1.0"
+  "generator": "ctxplate 0.1.1"
 }

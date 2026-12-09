@@ -24,7 +24,7 @@ MODULES: dict[str, str] = {
     "docs": "docs/ (architecture, glossary, decisions) plus the adr skill",
     "work": "work/ (handoff, plans, scratch) plus plan-task and handoff skills",
     "ai_app": "prompts/, evals/, data/ for projects that ship LLM features",
-    "hooks": "Claude Code hooks: protect files, session snapshot, auto-format",
+    "hooks": "Hooks (Claude Code, Cursor, Copilot): protect files, session snapshot, auto-format",
     "check_script": "scripts/check.sh: one command for lint + types + tests",
 }
 
@@ -261,11 +261,11 @@ preset = {_s(cfg.preset)}  # {", ".join(PRESETS)}
 
 [protect]
 # Gitignore-style patterns. Last match wins; "!" re-includes.
-no_read = {_list(cfg.no_read)}   # agents may not read (Claude permissions)
+no_read = {_list(cfg.no_read)}   # agents may not read (Claude permissions + Cursor/Copilot guard hook)
 no_edit = {_list(cfg.no_edit)}   # agents may not edit (Claude permissions + guard hook)
 
 [format]
-# Auto-format after each agent edit (Claude hook). First matching glob wins. {{file}} = edited file.
+# Auto-format after each agent edit (Claude + Cursor hooks). First matching glob wins. {{file}} = edited file.
 {chr(10).join(fmt_lines)}
 
 [context]

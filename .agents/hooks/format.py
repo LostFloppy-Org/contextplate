@@ -40,14 +40,16 @@ def main():
         payload = json.load(sys.stdin)
     except (ValueError, OSError):
         return 0
-    path = (payload.get("tool_input") or {}).get("file_path")
+    path = (payload.get("tool_input") or {}).get("file_path") or payload.get("file_path")
     if not path or not os.path.isfile(path):
         return 0
     try:
         formatters = json.loads((Path(__file__).parent / "config.json").read_text(encoding="utf-8")).get("format", {})
     except (OSError, ValueError):
         return 0
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    roots = payload.get("workspace_roots")
+    first_root = roots[0] if isinstance(roots, list) and roots else None
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or first_root or payload.get("cwd") or os.getcwd()
     try:
         rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:

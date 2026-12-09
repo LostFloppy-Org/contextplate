@@ -32,6 +32,7 @@ Codex loads project `.codex/config.toml` only for trusted projects. Codex has no
 | reads `AGENTS.md` and `.agents/skills/` natively | none | [Custom instructions](https://code.visualstudio.com/docs/copilot/customization/custom-instructions) |
 | `.github/instructions/<name>.instructions.md` with `applyTo` | owned | same |
 | `.github/agents/<name>.agent.md` (tool aliases `read, search, web, execute, edit`) | owned | [Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration) |
+| `.github/hooks/contextplate.json` (`preToolUse` guard for `no_read`, `no_edit`, generated files) | owned | [Hooks configuration](https://docs.github.com/en/copilot/reference/hooks-configuration) |
 | `.mcp.json` (shared with Claude Code) | json | |
 
 ## Cursor (`cursor`)
@@ -41,6 +42,7 @@ Codex loads project `.codex/config.toml` only for trusted projects. Codex has no
 | reads `AGENTS.md` and `.agents/skills/` natively | none | [Rules](https://cursor.com/docs/rules) |
 | `.cursor/rules/<name>.mdc` (`description`, `globs`, `alwaysApply`) | owned | same |
 | `.cursor/agents/<name>.md` (`name`, `description`, `model`, `readonly`) | owned | [Subagents](https://cursor.com/docs/subagents) |
+| `.cursor/hooks.json` (`beforeReadFile`, `preToolUse` guard, `afterFileEdit` formatter) | json | [Hooks](https://cursor.com/docs/agent/hooks) |
 | `.cursor/mcp.json` | json | |
 
 Globs are written unquoted and comma-separated, the way Cursor's own editor writes them.
@@ -68,5 +70,5 @@ Tools that read `AGENTS.md` (for example OpenCode, Zed, Amp, and Devin) work wit
 ## Known caveats
 
 - **Duplicate skills:** Copilot and Cursor also read `.claude/skills/`, so with Claude Code enabled they may list a skill twice. Claude Code does not read `.agents/skills/`, so the copy is required.
-- **Hooks are Claude Code only for now.** Codex, Cursor, and Copilot have hook systems with different formats. Contributions welcome.
+- **Hooks cover Claude Code, Cursor, and GitHub Copilot.** Codex, Gemini CLI, and Aider do not yet have hook wiring here; contributions welcome.
 - **Model ids are never guessed.** Only tiers you map in `[models]` are written.

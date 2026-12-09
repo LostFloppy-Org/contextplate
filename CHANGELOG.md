@@ -6,6 +6,9 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ## [Unreleased]
 
+### Added
+- Cross-harness hook enforcement: Cursor (`.cursor/hooks.json` with `beforeReadFile`, `preToolUse`, and `afterFileEdit`) and GitHub Copilot (`.github/hooks/contextplate.json` with `preToolUse`) now enforce `[protect]` (`no_read`, `no_edit`, generated files) and `[format]` (Cursor) using the shared stdlib hooks in `.agents/hooks/`.
+
 ## [0.1.1] - 2026-11-29
 
 ### Fixed

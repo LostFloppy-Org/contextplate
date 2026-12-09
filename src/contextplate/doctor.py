@@ -139,7 +139,11 @@ def run(root: Path, cfg: Config) -> Report:
                 f"{r.source}: has no `paths`, so it loads every session; consider moving it into AGENTS.md or scoping it"
             )
 
-    if cfg.module("hooks") and "claude" in cfg.harnesses and not shutil.which(cfg.python):
+    if (
+        cfg.module("hooks")
+        and any(h in cfg.harnesses for h in ("claude", "cursor", "copilot"))
+        and not shutil.which(cfg.python)
+    ):
         rep.warn(f"hook interpreter `{cfg.python}` not found on PATH; set [hooks].python")
 
     if not rep.has("warn") and not rep.has("fail"):

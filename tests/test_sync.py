@@ -131,6 +131,19 @@ def test_check_exit_code_reports_drift(project: Path):
     assert run("sync", "--check", "-C", str(project)) == 1
 
 
+def test_cursor_and_copilot_hooks_generated(project: Path):
+    cursor_hooks = read_json(project / ".cursor/hooks.json")
+    assert cursor_hooks["version"] == 1
+    assert "beforeReadFile" in cursor_hooks["hooks"]
+    assert "preToolUse" in cursor_hooks["hooks"]
+    assert "afterFileEdit" in cursor_hooks["hooks"]
+    copilot_hooks = read_json(project / ".github/hooks/contextplate.json")
+    assert copilot_hooks["version"] == 1
+    assert copilot_hooks["hooks"]["preToolUse"][0]["type"] == "command"
+    hook_cfg = read_json(project / ".agents/hooks/config.json")
+    assert ".env" in hook_cfg["no_read"]
+
+
 def test_cursor_description_with_colon_is_valid_yaml(project: Path):
     import pytest
 

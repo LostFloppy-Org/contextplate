@@ -56,6 +56,120 @@ def test_guard_ignores_garbage(project: Path):
     assert r.returncode == 0
 
 
+def test_guard_cursor_before_read_file(project: Path):
+    r_deny = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "beforeReadFile",
+            "file_path": str(project / ".env"),
+            "workspace_roots": [str(project)],
+        },
+    )
+    assert r_deny.returncode == 2
+    assert json.loads(r_deny.stdout)["permission"] == "deny"
+
+    r_allow = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "beforeReadFile",
+            "file_path": str(project / ".env.example"),
+            "workspace_roots": [str(project)],
+        },
+    )
+    assert r_allow.returncode == 0
+    assert json.loads(r_allow.stdout)["permission"] == "allow"
+
+
+def test_guard_cursor_pre_tool_use(project: Path):
+    r_edit = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Edit",
+            "tool_input": {"file_path": str(project / "uv.lock")},
+            "workspace_roots": [str(project)],
+        },
+    )
+    assert r_edit.returncode == 2
+    assert json.loads(r_edit.stdout)["permissionDecision"] == "deny"
+
+    r_read = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": str(project / ".env")},
+            "workspace_roots": [str(project)],
+        },
+    )
+    assert r_read.returncode == 2
+    assert json.loads(r_read.stdout)["permissionDecision"] == "deny"
+
+
+def test_guard_copilot_pre_tool_use(project: Path):
+    r_read = hook(
+        project,
+        "guard.py",
+        {
+            "toolName": "view",
+            "toolArgs": json.dumps({"path": str(project / ".env")}),
+            "cwd": str(project),
+        },
+    )
+    assert r_read.returncode == 0
+    assert json.loads(r_read.stdout)["permissionDecision"] == "deny"
+
+    r_edit = hook(
+        project,
+        "guard.py",
+        {
+            "toolName": "edit",
+            "toolArgs": {"file_path": str(project / ".github/instructions/tests.instructions.md")},
+            "cwd": str(project),
+        },
+    )
+    assert r_edit.returncode == 0
+    assert json.loads(r_edit.stdout)["permissionDecision"] == "deny"
+
+    r_ok = hook(
+        project,
+        "guard.py",
+        {
+            "toolName": "edit",
+            "toolArgs": {"file_path": str(project / "src/app.py")},
+            "cwd": str(project),
+        },
+    )
+    assert r_ok.returncode == 0
+    assert json.loads(r_ok.stdout)["permissionDecision"] == "allow"
+
+
+def test_format_hook_cursor_after_file_edit(project: Path):
+    set_config(
+        project,
+        '"*.py" = "ruff format -q {file}"',
+        f'"*.py" = "{Path(sys.executable).as_posix()} -c \\"import sys; open(sys.argv[1] + \'.cursor.done\', \'w\').close()\\" {{file}}"',
+    )
+    run("sync", "-C", str(project))
+    target = project / "cursor_src.py"
+    target.write_text("x=1\n", encoding="utf-8")
+    r = hook(
+        project,
+        "format.py",
+        {
+            "hook_event_name": "afterFileEdit",
+            "file_path": str(target),
+            "workspace_roots": [str(project)],
+        },
+    )
+    assert r.returncode == 0
+    assert (project / "cursor_src.py.cursor.done").exists()
+
+
 def test_session_context(project: Path):
     plan = project / "work/plans/2026-01-01-demo.md"
     plan.write_text("---\nstatus: active\n---\n# Demo\n", encoding="utf-8")

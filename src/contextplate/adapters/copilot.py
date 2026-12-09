@@ -21,6 +21,22 @@ def instructions(r) -> str:
     return head + "\n" + r.body.lstrip("\n")
 
 
+def hooks_json(ctx: Context) -> str:
+    py = ctx.config.python
+    data = {
+        "version": 1,
+        "hooks": {
+            "preToolUse": [
+                {
+                    "type": "command",
+                    "command": f"{py} .agents/hooks/guard.py",
+                }
+            ]
+        },
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
 def outputs(ctx: Context) -> list[Output]:
     outs = [
         Output(
@@ -42,6 +58,14 @@ def outputs(ctx: Context) -> list[Output]:
             Output(
                 f".github/agents/{a.name}.agent.md",
                 content=frontmatter.compose(meta, a.body),
+                owner="copilot",
+            )
+        )
+    if ctx.config.module("hooks"):
+        outs.append(
+            Output(
+                ".github/hooks/contextplate.json",
+                content=hooks_json(ctx),
                 owner="copilot",
             )
         )
