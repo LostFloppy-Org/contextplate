@@ -206,8 +206,14 @@ def cmd_sync(args) -> int:
 def cmd_doctor(args) -> int:
     root = Path(args.dir).resolve()
     rep = doctor.run(root, load(root))
-    for level, msg in rep.items:
-        print(f"  {level:<4} {msg}")
+    fmt = getattr(args, "format", "text")
+    if fmt == "json":
+        print(doctor.format_json(rep))
+    elif fmt == "sarif":
+        print(doctor.format_sarif(rep))
+    else:
+        for level, msg in rep.items:
+            print(f"  {level:<4} {msg}")
     if rep.has("fail") or (args.strict and rep.has("warn")):
         return 1
     return 0
@@ -288,6 +294,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doctor", help="check context budget, placeholders, portability, drift")
     p.add_argument("-C", dest="dir", default=".")
     p.add_argument("--strict", action="store_true", help="treat warnings as failures")
+    p.add_argument(
+        "--format",
+        choices=("text", "json", "sarif"),
+        default="text",
+        help="output format (text, json, or sarif for CI policy gates)",
+    )
     p.set_defaults(func=cmd_doctor)
 
     for name, enable in (("enable", True), ("disable", False)):

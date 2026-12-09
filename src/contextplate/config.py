@@ -67,6 +67,8 @@ class Config:
     name: str
     description: str
     preset: str = "generic"
+    extends: list[str] = field(default_factory=list)
+    pack_roots: list[Path] = field(default_factory=list)
     modules: dict[str, bool] = field(default_factory=lambda: dict(DEFAULT_MODULES))
     commands: dict[str, str] = field(default_factory=dict)
     no_read: list[str] = field(default_factory=lambda: list(DEFAULT_NO_READ))
@@ -93,15 +95,100 @@ class Config:
         return bool(self.modules.get(name, False))
 
 
+def _pack_config_path(pack_dir: Path) -> Path | None:
+    for rel in (CONFIG_PATH, "contextplate.toml"):
+        candidate = pack_dir / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _merge_patterns(base: list[str], child: list[str]) -> list[str]:
+    out = list(base)
+    for p in child:
+        if p in out:
+            out.remove(p)
+        out.append(p)
+    return out
+
+
+def _merge_raw(base: dict, child: dict) -> dict:
+    merged = json.loads(json.dumps(base))
+    for k, v in child.items():
+        if k == "extends":
+            merged[k] = list(v)
+        elif k in ("modules", "commands", "format", "context", "hooks", "project") and isinstance(
+            v, dict
+        ):
+            merged.setdefault(k, {})
+            if isinstance(merged[k], dict):
+                merged[k].update(v)
+            else:
+                merged[k] = dict(v)
+        elif k == "protect" and isinstance(v, dict):
+            cur = merged.setdefault("protect", {})
+            for pk in ("no_read", "no_edit"):
+                if pk in v:
+                    cur[pk] = _merge_patterns(list(cur.get(pk, [])), list(v[pk]))
+        elif k == "models" and isinstance(v, dict):
+            cur = merged.setdefault("models", {})
+            for h, mapping in v.items():
+                if isinstance(mapping, dict):
+                    cur.setdefault(h, {}).update(mapping)
+        elif k == "mcp" and isinstance(v, dict):
+            cur = merged.setdefault("mcp", {})
+            if isinstance(v.get("servers"), dict):
+                cur.setdefault("servers", {}).update(v["servers"])
+        else:
+            merged[k] = v
+    return merged
+
+
+def _load_raw_with_extends(
+    base_dir: Path, config_path: Path, seen: set[Path]
+) -> tuple[dict, list[Path]]:
+    resolved = base_dir.resolve()
+    if resolved in seen:
+        raise ConfigError(f"extends cycle detected at {resolved}")
+    seen = seen | {resolved}
+    try:
+        raw = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{config_path}: {e}") from e
+    extends = raw.get("extends", [])
+    if extends is None:
+        extends = []
+    if not isinstance(extends, list) or not all(isinstance(x, str) for x in extends):
+        raise ConfigError("`extends` must be a list of directory paths")
+    merged: dict = {}
+    pack_roots: list[Path] = []
+    for entry in extends:
+        pack_dir = Path(entry)
+        if not pack_dir.is_absolute():
+            pack_dir = (resolved / pack_dir).resolve()
+        if not pack_dir.is_dir():
+            raise ConfigError(f"extends pack directory not found: {entry}")
+        pack_cfg = _pack_config_path(pack_dir)
+        if pack_cfg is not None:
+            sub_raw, sub_packs = _load_raw_with_extends(pack_dir, pack_cfg, seen)
+            merged = _merge_raw(merged, sub_raw)
+            for p in sub_packs:
+                if p not in pack_roots:
+                    pack_roots.append(p)
+        if pack_dir not in pack_roots:
+            pack_roots.append(pack_dir)
+    merged = _merge_raw(merged, raw)
+    return merged, pack_roots
+
+
 def load(root: Path) -> Config:
     path = root / CONFIG_PATH
     if not path.exists():
         raise ConfigError(f"No {CONFIG_PATH} here. Run `ctxplate init` or `ctxplate adopt` first.")
-    try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{CONFIG_PATH}: {e}") from e
-    return from_dict(raw)
+    raw, pack_roots = _load_raw_with_extends(root, path, set())
+    cfg = from_dict(raw)
+    cfg.pack_roots = pack_roots
+    return cfg
 
 
 def _index(v) -> str:
@@ -115,6 +202,7 @@ def from_dict(raw: dict) -> Config:
     warnings: list[str] = []
     known_top = {
         "version",
+        "extends",
         "harnesses",
         "project",
         "modules",
@@ -163,11 +251,16 @@ def from_dict(raw: dict) -> Config:
         if "command" not in server and "url" not in server:
             raise ConfigError(f"mcp server `{name}` needs `command` (stdio) or `url` (http)")
 
+    extends = raw.get("extends", [])
+    if not isinstance(extends, list) or not all(isinstance(x, str) for x in extends):
+        raise ConfigError("`extends` must be a list of directory paths")
+
     return Config(
         harnesses=harnesses,
         name=project.get("name", "my-project"),
         description=project.get("description", ""),
         preset=preset,
+        extends=list(extends),
         modules=modules,
         commands=commands,
         no_read=list(protect.get("no_read", DEFAULT_NO_READ)),

@@ -7,7 +7,21 @@ All settings live in `.agents/contextplate.toml`. Edit it, then run `ctxplate sy
 | Key | Default | Meaning |
 |---|---|---|
 | `version` | `1` | Config format version |
+| `extends` | `[]` | List of local directory paths to shared org/team context packs (layered base-first; repo wins) |
 | `harnesses` | tools on your PATH, else claude, codex, copilot, cursor, gemini | Which tools get native files. Valid: `claude`, `codex`, `copilot`, `cursor`, `gemini`, `aider` |
+
+### Inheriting shared packs (`extends`)
+
+Point `extends` at one or more local directories (for example a monorepo root pack, a git submodule, or an internal policy repo):
+
+```toml
+extends = ["../org-agent-pack", "../team-python-pack"]
+```
+
+Packs are resolved recursively, base-first, with cycle detection:
+- `[protect].no_read` and `no_edit` append repo patterns after pack patterns.
+- `[commands]`, `[format]`, `[models.*]`, and `[mcp.servers.*]` deep-merge with repo values winning on conflict.
+- Rules, skills, and agents from each pack's `.agents/{rules,skills,agents}` (or `{rules,skills,agents}`) load first; repo files with the same name override them.
 
 ## `[project]`
 

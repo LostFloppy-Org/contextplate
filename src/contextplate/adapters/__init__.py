@@ -28,9 +28,9 @@ def build_context(root: Path, cfg: Config) -> Context:
     return Context(
         root=root,
         config=cfg,
-        rules=load_rules(root),
-        skills=load_skills(root),
-        agents=load_agents(root),
+        rules=load_rules(root, cfg.pack_roots),
+        skills=load_skills(root, cfg.pack_roots),
+        agents=load_agents(root, cfg.pack_roots),
     )
 
 

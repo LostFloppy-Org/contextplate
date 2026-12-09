@@ -83,99 +83,114 @@ class ContentError(ValueError):
 
 
 def _rel(p: Path, root: Path) -> str:
-    return p.relative_to(root).as_posix()
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        return p.as_posix()
 
 
-def load_rules(root: Path) -> list[Rule]:
-    base = root / ".agents" / "rules"
-    rules: list[Rule] = []
-    if not base.is_dir():
-        return rules
-    for f in sorted(base.rglob("*.md")):
-        text = f.read_text(encoding="utf-8")
-        try:
-            meta, body = frontmatter.split(text)
-        except frontmatter.FrontmatterError as e:
-            raise ContentError(f"{_rel(f, root)}: {e}") from e
-        meta = meta or {}
-        paths = meta.get("paths") or []
-        if isinstance(paths, str):
-            paths = [p.strip() for p in paths.split(",") if p.strip()]
-        name = f.relative_to(base).with_suffix("").as_posix().replace("/", "-")
-        desc = str(meta.get("description") or _first_heading(body) or name)
-        rules.append(
-            Rule(
+def _content_dirs(
+    root: Path, pack_roots: tuple[Path, ...] | list[Path], kind: str
+) -> list[tuple[Path, Path]]:
+    """Return (content_dir, base_root) pairs in layering order: packs first, then repo."""
+    dirs: list[tuple[Path, Path]] = []
+    for pack in pack_roots:
+        for candidate in (pack / ".agents" / kind, pack / kind):
+            if candidate.is_dir():
+                dirs.append((candidate, pack))
+                break
+    repo_dir = root / ".agents" / kind
+    if repo_dir.is_dir():
+        dirs.append((repo_dir, root))
+    return dirs
+
+
+def load_rules(root: Path, pack_roots: tuple[Path, ...] | list[Path] = ()) -> list[Rule]:
+    by_name: dict[str, Rule] = {}
+    for base, owner_root in _content_dirs(root, pack_roots, "rules"):
+        for f in sorted(base.rglob("*.md")):
+            text = f.read_text(encoding="utf-8")
+            try:
+                meta, body = frontmatter.split(text)
+            except frontmatter.FrontmatterError as e:
+                raise ContentError(f"{_rel(f, owner_root)}: {e}") from e
+            meta = meta or {}
+            paths = meta.get("paths") or []
+            if isinstance(paths, str):
+                paths = [p.strip() for p in paths.split(",") if p.strip()]
+            name = f.relative_to(base).with_suffix("").as_posix().replace("/", "-")
+            desc = str(meta.get("description") or _first_heading(body) or name)
+            src = (
+                _rel(f, root) if owner_root == root else f"{owner_root.name}/{_rel(f, owner_root)}"
+            )
+            by_name[name] = Rule(
                 name=name,
                 description=desc,
                 paths=[str(p) for p in paths],
                 body=body,
-                source=_rel(f, root),
+                source=src,
             )
-        )
-    return rules
+    return list(by_name.values())
 
 
-def load_skills(root: Path) -> list[Skill]:
-    base = root / ".agents" / "skills"
-    skills: list[Skill] = []
-    if not base.is_dir():
-        return skills
-    for d in sorted(p for p in base.iterdir() if p.is_dir()):
-        f = d / "SKILL.md"
-        if not f.exists():
-            continue
-        try:
-            meta, body = frontmatter.split(f.read_text(encoding="utf-8"))
-        except frontmatter.FrontmatterError as e:
-            raise ContentError(f"{_rel(f, root)}: {e}") from e
-        meta = meta or {}
-        files = sorted(
-            p.relative_to(d) for p in d.rglob("*") if p.is_file() and p.name != "SKILL.md"
-        )
-        skills.append(
-            Skill(name=str(meta.get("name") or d.name), dir=d, meta=meta, body=body, files=files)
-        )
-    return skills
+def load_skills(root: Path, pack_roots: tuple[Path, ...] | list[Path] = ()) -> list[Skill]:
+    by_name: dict[str, Skill] = {}
+    for base, owner_root in _content_dirs(root, pack_roots, "skills"):
+        for d in sorted(p for p in base.iterdir() if p.is_dir()):
+            f = d / "SKILL.md"
+            if not f.exists():
+                continue
+            try:
+                meta, body = frontmatter.split(f.read_text(encoding="utf-8"))
+            except frontmatter.FrontmatterError as e:
+                raise ContentError(f"{_rel(f, owner_root)}: {e}") from e
+            meta = meta or {}
+            files = sorted(
+                p.relative_to(d) for p in d.rglob("*") if p.is_file() and p.name != "SKILL.md"
+            )
+            name = str(meta.get("name") or d.name)
+            by_name[name] = Skill(name=name, dir=d, meta=meta, body=body, files=files)
+    return list(by_name.values())
 
 
-def load_agents(root: Path) -> list[Agent]:
-    base = root / ".agents" / "agents"
-    agents: list[Agent] = []
-    if not base.is_dir():
-        return agents
-    for f in sorted(base.glob("*.md")):
-        try:
-            meta, body = frontmatter.split(f.read_text(encoding="utf-8"))
-        except frontmatter.FrontmatterError as e:
-            raise ContentError(f"{_rel(f, root)}: {e}") from e
-        meta = meta or {}
-        tools = meta.get("tools")
-        if isinstance(tools, str):
-            tools = [t.strip() for t in tools.split(",") if t.strip()]
-        if tools is not None:
-            unknown = [t for t in tools if t not in NEUTRAL_TOOLS]
-            if unknown:
-                raise ContentError(
-                    f"{_rel(f, root)}: unknown tools {unknown}; use {', '.join(NEUTRAL_TOOLS)}"
-                )
-        model = str(meta.get("model") or "inherit")
-        overrides: dict[str, dict] = {}
-        for k, v in meta.items():
-            if "." in k:
-                h, _, key = k.partition(".")
-                overrides.setdefault(h, {})[key] = v
-        agents.append(
-            Agent(
-                name=str(meta.get("name") or f.stem),
+def load_agents(root: Path, pack_roots: tuple[Path, ...] | list[Path] = ()) -> list[Agent]:
+    by_name: dict[str, Agent] = {}
+    for base, owner_root in _content_dirs(root, pack_roots, "agents"):
+        for f in sorted(base.glob("*.md")):
+            try:
+                meta, body = frontmatter.split(f.read_text(encoding="utf-8"))
+            except frontmatter.FrontmatterError as e:
+                raise ContentError(f"{_rel(f, owner_root)}: {e}") from e
+            meta = meta or {}
+            tools = meta.get("tools")
+            if isinstance(tools, str):
+                tools = [t.strip() for t in tools.split(",") if t.strip()]
+            if tools is not None:
+                unknown = [t for t in tools if t not in NEUTRAL_TOOLS]
+                if unknown:
+                    raise ContentError(
+                        f"{_rel(f, owner_root)}: unknown tools {unknown}; use {', '.join(NEUTRAL_TOOLS)}"
+                    )
+            model = str(meta.get("model") or "inherit")
+            overrides: dict[str, dict] = {}
+            for k, v in meta.items():
+                if "." in k:
+                    h, _, key = k.partition(".")
+                    overrides.setdefault(h, {})[key] = v
+            name = str(meta.get("name") or f.stem)
+            src = (
+                _rel(f, root) if owner_root == root else f"{owner_root.name}/{_rel(f, owner_root)}"
+            )
+            by_name[name] = Agent(
+                name=name,
                 description=str(meta.get("description") or ""),
                 tools=tools,
                 model=model,
                 body=body,
                 overrides=overrides,
-                source=_rel(f, root),
+                source=src,
             )
-        )
-    return agents
+    return list(by_name.values())
 
 
 def _first_heading(body: str) -> str:
