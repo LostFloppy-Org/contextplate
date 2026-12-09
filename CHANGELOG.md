@@ -8,7 +8,7 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ### Fixed
 - Set `pythonpath = ["src"]` in `pyproject.toml` so `pytest` and `./scripts/check.sh` run cleanly without an editable install.
-- Updated `README.md` pre-commit snippet to `v0.1.1` and removed pre-release install comment.
+- Updated `README.md` pre-commit snippet to `v0.1.1`, removed pre-release install comment, and updated repository URLs to `LostFloppy-Org/contextplate`.
 
 ## [0.1.1] - 2026-11-29
 
@@ -29,6 +29,6 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 - pre-commit hooks for other repos: `ctxplate-sync-check` and `ctxplate-doctor`.
 - MIT license. Files ContextPlate generates in your project carry no license or attribution requirement.
 
-[Unreleased]: https://github.com/deepskpathak/contextplate/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/deepskpathak/contextplate/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/deepskpathak/contextplate/releases/tag/v0.1.0
+[Unreleased]: https://github.com/LostFloppy-Org/contextplate/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LostFloppy-Org/contextplate/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/LostFloppy-Org/contextplate/releases/tag/v0.1.0

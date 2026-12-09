@@ -1,6 +1,6 @@
 # Hooks other repositories can use. In your .pre-commit-config.yaml:
 #
-#   - repo: https://github.com/deepskpathak/contextplate
+#   - repo: https://github.com/LostFloppy-Org/contextplate
 #     rev: v0.1.0
 #     hooks:
 #       - id: ctxplate-sync-check   # fail the commit if generated files are stale

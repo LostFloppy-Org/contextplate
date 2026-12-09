@@ -33,10 +33,10 @@ ctxplate = "contextplate.cli:main"
 contextplate = "contextplate.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/deepskpathak/contextplate"
-Issues = "https://github.com/deepskpathak/contextplate/issues"
-Changelog = "https://github.com/deepskpathak/contextplate/blob/master/CHANGELOG.md"
-Documentation = "https://github.com/deepskpathak/contextplate/tree/master/docs"
+Homepage = "https://github.com/LostFloppy-Org/contextplate"
+Issues = "https://github.com/LostFloppy-Org/contextplate/issues"
+Changelog = "https://github.com/LostFloppy-Org/contextplate/blob/master/CHANGELOG.md"
+Documentation = "https://github.com/LostFloppy-Org/contextplate/tree/master/docs"
 
 [tool.hatch.version]
 path = "src/contextplate/__init__.py"

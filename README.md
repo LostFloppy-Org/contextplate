@@ -1,6 +1,6 @@
 # ContextPlate
 
-[![CI](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml/badge.svg)](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml)
+[![CI](https://github.com/LostFloppy-Org/contextplate/actions/workflows/ci.yml/badge.svg)](https://github.com/LostFloppy-Org/contextplate/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/contextplate)](https://pypi.org/project/contextplate/)
 [![Python](https://img.shields.io/pypi/pyversions/contextplate)](https://pypi.org/project/contextplate/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -118,7 +118,7 @@ Formats were checked against each vendor's documentation; see [docs/harnesses.md
 Fail builds when generated files drift: run `ctxplate sync --check` in CI, or add the hook to `.pre-commit-config.yaml`:
 
 ```yaml
-- repo: https://github.com/deepskpathak/contextplate
+- repo: https://github.com/LostFloppy-Org/contextplate
   rev: v0.1.1
   hooks:
     - id: ctxplate-sync-check
