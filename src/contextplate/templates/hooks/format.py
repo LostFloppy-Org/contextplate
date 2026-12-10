@@ -35,19 +35,41 @@ def glob_match(name, pattern):
     return False
 
 
+def _resolve_root(payload, path):
+    env_root = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env_root:
+        return env_root
+    roots = payload.get("workspace_roots")
+    if isinstance(roots, list) and roots:
+        try:
+            resolved_path = Path(path).resolve()
+            for r in roots:
+                try:
+                    resolved_path.relative_to(Path(r).resolve())
+                    return r
+                except (ValueError, OSError):
+                    continue
+        except OSError:
+            pass
+        return roots[0]
+    return payload.get("cwd") or os.getcwd()
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
     except (ValueError, OSError):
         return 0
-    path = (payload.get("tool_input") or {}).get("file_path")
+    if not isinstance(payload, dict):
+        return 0
+    path = (payload.get("tool_input") or {}).get("file_path") or payload.get("file_path")
     if not path or not os.path.isfile(path):
         return 0
     try:
         formatters = json.loads((Path(__file__).parent / "config.json").read_text(encoding="utf-8")).get("format", {})
     except (OSError, ValueError):
         return 0
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    root = _resolve_root(payload, path)
     try:
         rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:

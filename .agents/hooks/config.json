@@ -1,4 +1,9 @@
 {
+  "no_read": [
+    ".env",
+    ".env.*",
+    "!.env.example"
+  ],
   "no_edit": [
     ".env",
     ".env.*",
@@ -36,6 +41,7 @@
     ".github/agents/researcher.agent.md",
     ".github/agents/reviewer.agent.md",
     ".github/agents/test-runner.agent.md",
+    ".github/hooks/contextplate.json",
     "scripts/check.sh"
   ],
   "format": {

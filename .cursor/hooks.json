@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeReadFile": [
+      {
+        "command": "python3 .agents/hooks/guard.py"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "python3 .agents/hooks/guard.py"
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "python3 .agents/hooks/format.py"
+      }
+    ]
+  }
+}

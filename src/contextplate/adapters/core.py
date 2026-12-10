@@ -139,6 +139,7 @@ def hooks_runtime(ctx: Context, owned_paths: list[str]) -> list[Output]:
     if cfg.module("work"):
         session.update({"handoff": "work/handoff.md", "plans": "work/plans"})
     hook_cfg = {
+        "no_read": cfg.no_read,
         "no_edit": cfg.no_edit,
         "generated": sorted(
             set(owned_paths) | {o.path for o in outs} | {".agents/hooks/config.json"}

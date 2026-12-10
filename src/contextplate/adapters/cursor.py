@@ -24,6 +24,17 @@ def mdc(r) -> str:
     return head + "\n" + r.body.lstrip("\n")
 
 
+def hooks_json(ctx: Context) -> dict:
+    py = ctx.config.python
+    hooks: dict = {
+        "beforeReadFile": [{"command": f"{py} .agents/hooks/guard.py"}],
+        "preToolUse": [{"command": f"{py} .agents/hooks/guard.py"}],
+    }
+    if ctx.config.format:
+        hooks["afterFileEdit"] = [{"command": f"{py} .agents/hooks/format.py"}]
+    return {"version": 1, "hooks": hooks}
+
+
 def outputs(ctx: Context) -> list[Output]:
     outs = [
         Output(f".cursor/rules/{r.name}.mdc", content=mdc(r), owner="cursor") for r in ctx.rules
@@ -42,6 +53,10 @@ def outputs(ctx: Context) -> list[Output]:
                 content=frontmatter.compose(meta, a.body),
                 owner="cursor",
             )
+        )
+    if ctx.config.module("hooks"):
+        outs.append(
+            Output(".cursor/hooks.json", strategy="json", data=hooks_json(ctx), owner="cursor")
         )
     if ctx.config.mcp:
         outs.append(

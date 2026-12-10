@@ -24,7 +24,7 @@ All settings live in `.agents/contextplate.toml`. Edit it, then run `ctxplate sy
 | `docs` | on | `docs/architecture.md`, `glossary.md`, `decisions/`, the `adr` skill, a docs rule |
 | `work` | on | `work/handoff.md`, `plans/`, `scratch/`, the `plan-task` and `handoff` skills |
 | `ai_app` | off | `prompts/`, `evals/`, `data/`, an assets rule, read protection for raw data and eval results |
-| `hooks` | on | `.agents/hooks/` and Claude Code hook wiring (guard, session snapshot, formatter) |
+| `hooks` | on | `.agents/hooks/` and hook wiring for Claude Code, Cursor, and Copilot (guard, session snapshot, formatter) |
 | `check_script` | on | `scripts/check.sh` generated from `[commands]` |
 
 Modules only add starter files at init. Turning one off later stops generating its outputs; files you already own are left alone.
@@ -39,14 +39,14 @@ Gitignore-style patterns. A pattern without `/` matches a file name at any depth
 
 | Key | Enforced by |
 |---|---|
-| `no_read` | Claude Code `permissions.deny` `Read(...)` rules |
-| `no_edit` | Claude Code `Edit(...)` deny rules and the guard hook |
+| `no_read` | Claude Code `permissions.deny` `Read(...)` rules, Cursor `beforeReadFile` / `preToolUse`, Copilot `preToolUse` |
+| `no_edit` | Claude Code `Edit(...)` deny rules, plus the guard hook in Claude Code, Cursor, and Copilot |
 
-The guard hook also blocks agent edits to files ContextPlate generates, with a message pointing at the source to edit instead.
+The guard hook also blocks agent edits to files ContextPlate generates, with a message pointing at the source to edit instead. Codex, Gemini CLI, and Aider do not yet enforce `[protect]` via hooks.
 
 ## `[format]`
 
-Glob to command, run by the Claude Code PostToolUse hook after each agent edit. `{file}` is the edited path. The first match wins. Missing formatters are skipped silently. Use forward slashes on every OS.
+Glob to command, run after each agent edit by the Claude Code `PostToolUse` hook and the Cursor `afterFileEdit` hook. `{file}` is the edited path. The first match wins. Missing formatters are skipped silently. Use forward slashes on every OS.
 
 ```toml
 [format]

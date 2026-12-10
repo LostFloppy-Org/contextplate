@@ -81,8 +81,8 @@ Optional `ai_app` module adds `prompts/`, `evals/`, and `data/` with matching ru
 |---|---|---|---|---|---|---|
 | **Claude Code** | `CLAUDE.md` imports `AGENTS.md` | `.claude/rules/` | `.claude/skills/` (copied) | `.claude/agents/` | `.mcp.json` | guard, snapshot, format |
 | **Codex** | `AGENTS.md` (native) | index in `AGENTS.md` | `.agents/skills/` (native) | `.codex/agents/*.toml` | `.codex/config.toml` block | |
-| **Copilot** | `AGENTS.md` (native) | `.github/instructions/` | `.agents/skills/` (native) | `.github/agents/` | `.mcp.json` | |
-| **Cursor** | `AGENTS.md` (native) | `.cursor/rules/*.mdc` | `.agents/skills/` (native) | `.cursor/agents/` | `.cursor/mcp.json` | |
+| **Copilot** | `AGENTS.md` (native) | `.github/instructions/` | `.agents/skills/` (native) | `.github/agents/` | `.mcp.json` | guard |
+| **Cursor** | `AGENTS.md` (native) | `.cursor/rules/*.mdc` | `.agents/skills/` (native) | `.cursor/agents/` | `.cursor/mcp.json` | guard, format |
 | **Gemini CLI** | `.gemini/settings.json` points at `AGENTS.md` | index in `AGENTS.md` | `.agents/skills/` | `.gemini/agents/` | `.gemini/settings.json` | |
 | **Aider** | `.aider.conf.yml` reads `AGENTS.md` | index in `AGENTS.md` | | | | |
 | **Anything else** | `AGENTS.md` | index in `AGENTS.md` | `.agents/skills/` | read the role file | | |
