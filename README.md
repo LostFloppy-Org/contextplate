@@ -119,7 +119,7 @@ Fail builds when generated files drift: run `ctxplate sync --check` in CI, or ad
 
 ```yaml
 - repo: https://github.com/LostFloppy-Org/contextplate
-  rev: v0.1.1
+  rev: v0.2.0
   hooks:
     - id: ctxplate-sync-check
     - id: ctxplate-doctor        # optional

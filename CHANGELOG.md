@@ -6,6 +6,8 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 - Cross-harness hook enforcement: Cursor (`.cursor/hooks.json` with `beforeReadFile`, `preToolUse`, and `afterFileEdit`) and GitHub Copilot (`.github/hooks/contextplate.json` with `preToolUse`) now enforce `[protect]` (`no_read`, `no_edit`, generated files) and `[format]` (Cursor) using the shared stdlib hooks in `.agents/hooks/`.
 - Inheritable org/team context packs via top-level `extends = ["path/to/pack"]` in `.agents/contextplate.toml`, layering `protect`, `commands`, `format`, `models`, `mcp`, rules, skills, and agents with repo-local overrides.
@@ -31,6 +33,7 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 - pre-commit hooks for other repos: `ctxplate-sync-check` and `ctxplate-doctor`.
 - MIT license. Files ContextPlate generates in your project carry no license or attribution requirement.
 
-[Unreleased]: https://github.com/LostFloppy-Org/contextplate/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/LostFloppy-Org/contextplate/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/LostFloppy-Org/contextplate/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/LostFloppy-Org/contextplate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/LostFloppy-Org/contextplate/releases/tag/v0.1.0
