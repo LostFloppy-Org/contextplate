@@ -7,11 +7,11 @@
     },
     ".agents/hooks/format.py": {
       "strategy": "owned",
-      "sha": "5d55591230757253"
+      "sha": "d90e57c7769d66c5"
     },
     ".agents/hooks/guard.py": {
       "strategy": "owned",
-      "sha": "23d6c0b1787f4250"
+      "sha": "aaed8f9c5aecf765"
     },
     ".agents/hooks/session_context.py": {
       "strategy": "owned",

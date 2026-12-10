@@ -12,15 +12,26 @@ from contextplate.config import load
 from .conftest import read, run, set_config
 
 
-def hook(project: Path, name: str, payload: dict) -> subprocess.CompletedProcess:
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}
+def hook(
+    project: Path,
+    name: str,
+    payload: dict,
+    *,
+    claude_env: bool = True,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    if claude_env:
+        env["CLAUDE_PROJECT_DIR"] = str(project)
+    else:
+        env.pop("CLAUDE_PROJECT_DIR", None)
     return subprocess.run(
         [sys.executable, str(project / ".agents/hooks" / name)],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
         env=env,
-        cwd=project,
+        cwd=cwd or project,
         check=False,
     )
 
@@ -56,15 +67,19 @@ def test_guard_ignores_garbage(project: Path):
     assert r.returncode == 0
 
 
-def test_guard_cursor_before_read_file(project: Path):
+def test_guard_cursor_before_read_file(project: Path, tmp_path: Path):
+    outside = tmp_path / "other"
+    outside.mkdir()
     r_deny = hook(
         project,
         "guard.py",
         {
             "hook_event_name": "beforeReadFile",
             "file_path": str(project / ".env"),
-            "workspace_roots": [str(project)],
+            "workspace_roots": [str(outside), str(project)],
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_deny.returncode == 2
     assert json.loads(r_deny.stdout)["permission"] == "deny"
@@ -75,14 +90,22 @@ def test_guard_cursor_before_read_file(project: Path):
         {
             "hook_event_name": "beforeReadFile",
             "file_path": str(project / ".env.example"),
-            "workspace_roots": [str(project)],
+            "workspace_roots": [str(outside), str(project)],
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_allow.returncode == 0
     assert json.loads(r_allow.stdout)["permission"] == "allow"
 
 
-def test_guard_cursor_pre_tool_use(project: Path):
+def test_guard_cursor_pre_tool_use(project: Path, tmp_path: Path):
+    outside = tmp_path / "other"
+    outside.mkdir()
+    set_config(project, 'no_read = [\n  ".env",', 'no_read = [\n  ".env",\n  "secrets-only/**",')
+    run("sync", "-C", str(project))
+
+    # Edit on no_edit path -> denied
     r_edit = hook(
         project,
         "guard.py",
@@ -90,12 +113,47 @@ def test_guard_cursor_pre_tool_use(project: Path):
             "hook_event_name": "preToolUse",
             "tool_name": "Edit",
             "tool_input": {"file_path": str(project / "uv.lock")},
-            "workspace_roots": [str(project)],
+            "workspace_roots": [str(outside), str(project)],
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_edit.returncode == 2
-    assert json.loads(r_edit.stdout)["permissionDecision"] == "deny"
+    assert json.loads(r_edit.stdout)["permission"] == "deny"
 
+    # Search (Grep) on no_edit-only path -> allowed (not misclassified as edit)
+    r_grep_lock = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Grep",
+            "tool_input": {"path": str(project / "uv.lock")},
+            "workspace_roots": [str(outside), str(project)],
+        },
+        claude_env=False,
+        cwd=outside,
+    )
+    assert r_grep_lock.returncode == 0
+    assert json.loads(r_grep_lock.stdout)["permission"] == "allow"
+
+    # Search (Grep) on no_read-only path -> denied
+    r_grep_secret = hook(
+        project,
+        "guard.py",
+        {
+            "hook_event_name": "preToolUse",
+            "tool_name": "Grep",
+            "tool_input": {"path": str(project / "secrets-only/key.txt")},
+            "workspace_roots": [str(outside), str(project)],
+        },
+        claude_env=False,
+        cwd=outside,
+    )
+    assert r_grep_secret.returncode == 2
+    assert json.loads(r_grep_secret.stdout)["permission"] == "deny"
+
+    # Read on .env -> denied
     r_read = hook(
         project,
         "guard.py",
@@ -105,12 +163,19 @@ def test_guard_cursor_pre_tool_use(project: Path):
             "tool_input": {"file_path": str(project / ".env")},
             "workspace_roots": [str(project)],
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_read.returncode == 2
-    assert json.loads(r_read.stdout)["permissionDecision"] == "deny"
+    assert json.loads(r_read.stdout)["permission"] == "deny"
 
 
-def test_guard_copilot_pre_tool_use(project: Path):
+def test_guard_copilot_pre_tool_use(project: Path, tmp_path: Path):
+    outside = tmp_path / "other"
+    outside.mkdir()
+    set_config(project, 'no_read = [\n  ".env",', 'no_read = [\n  ".env",\n  "secrets-only/**",')
+    run("sync", "-C", str(project))
+
     r_read = hook(
         project,
         "guard.py",
@@ -119,9 +184,41 @@ def test_guard_copilot_pre_tool_use(project: Path):
             "toolArgs": json.dumps({"path": str(project / ".env")}),
             "cwd": str(project),
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_read.returncode == 0
     assert json.loads(r_read.stdout)["permissionDecision"] == "deny"
+
+    # Search (grep) on no_read-only path -> denied
+    r_grep = hook(
+        project,
+        "guard.py",
+        {
+            "toolName": "grep",
+            "toolArgs": {"path": str(project / "secrets-only/token.txt")},
+            "cwd": str(project),
+        },
+        claude_env=False,
+        cwd=outside,
+    )
+    assert r_grep.returncode == 0
+    assert json.loads(r_grep.stdout)["permissionDecision"] == "deny"
+
+    # Search (glob) on no_edit-only path -> allowed
+    r_glob = hook(
+        project,
+        "guard.py",
+        {
+            "toolName": "glob",
+            "toolArgs": {"path": str(project / "uv.lock")},
+            "cwd": str(project),
+        },
+        claude_env=False,
+        cwd=outside,
+    )
+    assert r_glob.returncode == 0
+    assert json.loads(r_glob.stdout)["permissionDecision"] == "allow"
 
     r_edit = hook(
         project,
@@ -131,6 +228,8 @@ def test_guard_copilot_pre_tool_use(project: Path):
             "toolArgs": {"file_path": str(project / ".github/instructions/tests.instructions.md")},
             "cwd": str(project),
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_edit.returncode == 0
     assert json.loads(r_edit.stdout)["permissionDecision"] == "deny"
@@ -143,12 +242,16 @@ def test_guard_copilot_pre_tool_use(project: Path):
             "toolArgs": {"file_path": str(project / "src/app.py")},
             "cwd": str(project),
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r_ok.returncode == 0
     assert json.loads(r_ok.stdout)["permissionDecision"] == "allow"
 
 
-def test_format_hook_cursor_after_file_edit(project: Path):
+def test_format_hook_cursor_after_file_edit(project: Path, tmp_path: Path):
+    outside = tmp_path / "other"
+    outside.mkdir()
     set_config(
         project,
         '"*.py" = "ruff format -q {file}"',
@@ -163,8 +266,10 @@ def test_format_hook_cursor_after_file_edit(project: Path):
         {
             "hook_event_name": "afterFileEdit",
             "file_path": str(target),
-            "workspace_roots": [str(project)],
+            "workspace_roots": [str(outside), str(project)],
         },
+        claude_env=False,
+        cwd=outside,
     )
     assert r.returncode == 0
     assert (project / "cursor_src.py.cursor.done").exists()

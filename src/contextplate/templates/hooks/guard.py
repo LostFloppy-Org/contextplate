@@ -85,6 +85,37 @@ def relative(path, root):
         return str(path).replace("\\", "/")
 
 
+READ_TOOLS = {"read", "readfile", "read_file", "tabread", "tab_read", "view"}
+SEARCH_TOOLS = {
+    "grep",
+    "glob",
+    "ripgrep",
+    "search",
+    "find",
+    "find_by_name",
+    "ls",
+    "list_dir",
+    "list",
+}
+EDIT_TOOLS = {
+    "edit",
+    "write",
+    "create",
+    "delete",
+    "replace",
+    "str_replace",
+    "edit_file",
+    "write_file",
+    "create_file",
+    "delete_file",
+    "multi_edit",
+    "multiedit",
+    "notebook_edit",
+    "notebookedit",
+    "apply_patch",
+}
+
+
 def _extract_path(obj):
     if not isinstance(obj, dict):
         return None
@@ -118,10 +149,33 @@ def _check_edit(rel, cfg):
     return None
 
 
-def _resolve_root(payload):
+def _resolve_root(payload, path=None):
+    env_root = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env_root:
+        return env_root
     roots = payload.get("workspace_roots")
-    first_root = roots[0] if isinstance(roots, list) and roots else None
-    return os.environ.get("CLAUDE_PROJECT_DIR") or first_root or payload.get("cwd") or os.getcwd()
+    if isinstance(roots, list) and roots:
+        if path:
+            try:
+                resolved_path = Path(path).resolve()
+                for r in roots:
+                    try:
+                        resolved_path.relative_to(Path(r).resolve())
+                        return r
+                    except (ValueError, OSError):
+                        continue
+            except OSError:
+                pass
+        return roots[0]
+    return payload.get("cwd") or os.getcwd()
+
+
+def _check_tool(tool, rel, cfg):
+    if tool in READ_TOOLS or tool in SEARCH_TOOLS:
+        return _check_read(rel, cfg)
+    if tool in EDIT_TOOLS:
+        return _check_edit(rel, cfg)
+    return None
 
 
 def main():
@@ -136,13 +190,13 @@ def main():
     except (OSError, ValueError):
         return 0
 
-    root = _resolve_root(payload)
     event = payload.get("hook_event_name")
 
     # Cursor beforeReadFile
     if event == "beforeReadFile":
         path = _extract_path(payload)
         if path:
+            root = _resolve_root(payload, path)
             msg = _check_read(relative(path, root), cfg)
             if msg:
                 print(json.dumps({"permission": "deny", "agent_message": msg, "user_message": msg}))
@@ -155,16 +209,13 @@ def main():
         tool = str(payload.get("tool_name") or "").lower()
         path = _extract_path(payload.get("tool_input")) or _extract_path(payload)
         if path:
-            rel = relative(path, root)
-            if tool in ("read", "readfile", "read_file", "view"):
-                msg = _check_read(rel, cfg)
-            else:
-                msg = _check_edit(rel, cfg)
+            root = _resolve_root(payload, path)
+            msg = _check_tool(tool, relative(path, root), cfg)
             if msg:
-                print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": msg}))
+                print(json.dumps({"permission": "deny", "agent_message": msg, "user_message": msg}))
                 print(msg, file=sys.stderr)
                 return 2
-        print(json.dumps({"permissionDecision": "allow"}))
+        print(json.dumps({"permission": "allow"}))
         return 0
 
     # GitHub Copilot preToolUse (camelCase toolName / toolArgs)
@@ -178,24 +229,8 @@ def main():
                 args = {}
         path = _extract_path(args)
         if path:
-            rel = relative(path, root)
-            if tool in ("read", "view", "read_file", "readfile"):
-                msg = _check_read(rel, cfg)
-            elif tool in (
-                "edit",
-                "write",
-                "create",
-                "replace",
-                "str_replace",
-                "edit_file",
-                "write_file",
-                "create_file",
-                "multi_edit",
-                "notebook_edit",
-            ):
-                msg = _check_edit(rel, cfg)
-            else:
-                msg = None
+            root = _resolve_root(payload, path)
+            msg = _check_tool(tool, relative(path, root), cfg)
             if msg:
                 print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": msg}))
                 return 0
@@ -206,6 +241,7 @@ def main():
     path = _extract_path(payload.get("tool_input"))
     if not path:
         return 0
+    root = _resolve_root(payload, path)
     msg = _check_edit(relative(path, root), cfg)
     if msg:
         print(msg, file=sys.stderr)
