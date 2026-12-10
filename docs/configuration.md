@@ -18,10 +18,10 @@ Point `extends` at one or more local directories (for example a monorepo root pa
 extends = ["../org-agent-pack", "../team-python-pack"]
 ```
 
-Packs are resolved recursively, base-first, with cycle detection:
-- `[protect].no_read` and `no_edit` append repo patterns after pack patterns.
-- `[commands]`, `[format]`, `[models.*]`, and `[mcp.servers.*]` deep-merge with repo values winning on conflict.
-- Rules, skills, and agents from each pack's `.agents/{rules,skills,agents}` (or `{rules,skills,agents}`) load first; repo files with the same name override them.
+Packs are resolved recursively in dependency-first, deduplicated order with cycle detection:
+- `[protect].no_read` and `no_edit` start from ContextPlate's defaults (`.env`, lockfiles), then append pack patterns and repo patterns in order.
+- `[commands]`, `[format]`, `[models.*]`, `[mcp.servers.*]`, and `[project]` deep-merge with later packs and repo values winning on conflict. Shared packs should usually omit `[project]` unless intentionally setting a default `preset`.
+- Rules, skills, and agents from each pack's `.agents/{rules,skills,agents}` (or `{rules,skills,agents}`) are materialized into the repo's `.agents/` as owned files on `ctxplate sync`, so every harness (including `AGENTS.md`-only tools and native `.agents/skills/` readers) sees them. Repo files with the same name override pack files cleanly. Duplicate names within a single layer are rejected.
 
 ## `[project]`
 

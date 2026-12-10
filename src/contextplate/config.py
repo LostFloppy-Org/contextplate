@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import tomllib
@@ -113,7 +114,7 @@ def _merge_patterns(base: list[str], child: list[str]) -> list[str]:
 
 
 def _merge_raw(base: dict, child: dict) -> dict:
-    merged = json.loads(json.dumps(base))
+    merged = copy.deepcopy(base)
     for k, v in child.items():
         if k == "extends":
             merged[k] = list(v)
@@ -122,9 +123,9 @@ def _merge_raw(base: dict, child: dict) -> dict:
         ):
             merged.setdefault(k, {})
             if isinstance(merged[k], dict):
-                merged[k].update(v)
+                merged[k].update(copy.deepcopy(v))
             else:
-                merged[k] = dict(v)
+                merged[k] = copy.deepcopy(v)
         elif k == "protect" and isinstance(v, dict):
             cur = merged.setdefault("protect", {})
             for pk in ("no_read", "no_edit"):
@@ -134,60 +135,82 @@ def _merge_raw(base: dict, child: dict) -> dict:
             cur = merged.setdefault("models", {})
             for h, mapping in v.items():
                 if isinstance(mapping, dict):
-                    cur.setdefault(h, {}).update(mapping)
+                    cur.setdefault(h, {}).update(copy.deepcopy(mapping))
         elif k == "mcp" and isinstance(v, dict):
             cur = merged.setdefault("mcp", {})
             if isinstance(v.get("servers"), dict):
-                cur.setdefault("servers", {}).update(v["servers"])
+                cur.setdefault("servers", {}).update(copy.deepcopy(v["servers"]))
         else:
-            merged[k] = v
+            merged[k] = copy.deepcopy(v)
     return merged
 
 
-def _load_raw_with_extends(
-    base_dir: Path, config_path: Path, seen: set[Path]
-) -> tuple[dict, list[Path]]:
-    resolved = base_dir.resolve()
-    if resolved in seen:
-        raise ConfigError(f"extends cycle detected at {resolved}")
-    seen = seen | {resolved}
+def _read_toml(config_path: Path) -> dict:
     try:
-        raw = tomllib.loads(config_path.read_text(encoding="utf-8"))
+        return tomllib.loads(config_path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{config_path}: {e}") from e
+
+
+def _collect_packs(
+    base_dir: Path,
+    config_path: Path,
+    active: set[Path],
+    visited: set[Path],
+    ordered: list[tuple[Path, dict]],
+) -> dict:
+    """Resolve `extends` in dependency-first, deduplicated order and return this layer's own TOML."""
+    resolved = base_dir.resolve()
+    if resolved in active:
+        raise ConfigError(f"extends cycle detected at {resolved}")
+    next_active = active | {resolved}
+    raw = _read_toml(config_path)
     extends = raw.get("extends", [])
     if extends is None:
         extends = []
     if not isinstance(extends, list) or not all(isinstance(x, str) for x in extends):
         raise ConfigError("`extends` must be a list of directory paths")
-    merged: dict = {}
-    pack_roots: list[Path] = []
     for entry in extends:
         pack_dir = Path(entry)
         if not pack_dir.is_absolute():
             pack_dir = (resolved / pack_dir).resolve()
         if not pack_dir.is_dir():
             raise ConfigError(f"extends pack directory not found: {entry}")
+        if pack_dir in next_active:
+            raise ConfigError(f"extends cycle detected at {pack_dir}")
+        if pack_dir in visited:
+            continue
         pack_cfg = _pack_config_path(pack_dir)
         if pack_cfg is not None:
-            sub_raw, sub_packs = _load_raw_with_extends(pack_dir, pack_cfg, seen)
-            merged = _merge_raw(merged, sub_raw)
-            for p in sub_packs:
-                if p not in pack_roots:
-                    pack_roots.append(p)
-        if pack_dir not in pack_roots:
-            pack_roots.append(pack_dir)
-    merged = _merge_raw(merged, raw)
-    return merged, pack_roots
+            pack_raw = _collect_packs(pack_dir, pack_cfg, next_active, visited, ordered)
+        else:
+            pack_raw = {}
+        visited.add(pack_dir)
+        ordered.append((pack_dir, pack_raw))
+    return raw
 
 
 def load(root: Path) -> Config:
     path = root / CONFIG_PATH
     if not path.exists():
         raise ConfigError(f"No {CONFIG_PATH} here. Run `ctxplate init` or `ctxplate adopt` first.")
-    raw, pack_roots = _load_raw_with_extends(root, path, set())
-    cfg = from_dict(raw)
-    cfg.pack_roots = pack_roots
+    ordered: list[tuple[Path, dict]] = []
+    repo_raw = _collect_packs(root, path, set(), set(), ordered)
+    if ordered:
+        # Seed default protections so a pack adding one pattern never drops .env/lockfile defaults.
+        merged: dict = {
+            "protect": {
+                "no_read": list(DEFAULT_NO_READ),
+                "no_edit": list(DEFAULT_NO_EDIT),
+            }
+        }
+        for _pack_dir, pack_raw in ordered:
+            merged = _merge_raw(merged, pack_raw)
+        merged = _merge_raw(merged, repo_raw)
+    else:
+        merged = repo_raw
+    cfg = from_dict(merged)
+    cfg.pack_roots = [p for p, _ in ordered]
     return cfg
 
 

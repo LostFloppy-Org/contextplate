@@ -169,9 +169,43 @@ def formatter_ignore(path: str, owned_paths: list[str]) -> Output:
     return Output(path, strategy="block", block_id="generated", content=body)
 
 
+def pack_outputs(ctx: Context) -> list[Output]:
+    """Materialize inherited pack rules, skills, and agents into .agents/ as owned outputs."""
+    outs: list[Output] = []
+    for r in ctx.rules:
+        if r.from_pack:
+            outs.append(Output(f".agents/rules/{r.name}.md", content=r.raw_text, owner="pack"))
+    for s in ctx.skills:
+        if not s.from_pack:
+            continue
+        skill_md = (s.dir / "SKILL.md").read_text(encoding="utf-8")
+        outs.append(Output(f".agents/skills/{s.dir.name}/SKILL.md", content=skill_md, owner="pack"))
+        for rel in s.files:
+            try:
+                text = (s.dir / rel).read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                ctx.warnings.append(
+                    f"skipped binary file {s.dir.name}/{rel.as_posix()} from inherited pack skill"
+                )
+                continue
+            outs.append(
+                Output(
+                    f".agents/skills/{s.dir.name}/{rel.as_posix()}",
+                    content=text,
+                    executable=rel.suffix in (".sh", ".py"),
+                    owner="pack",
+                )
+            )
+    for a in ctx.agents:
+        if a.from_pack:
+            outs.append(Output(f".agents/agents/{a.name}.md", content=a.raw_text, owner="pack"))
+    return outs
+
+
 def outputs(ctx: Context) -> list[Output]:
     cfg = ctx.config
-    outs = [
+    outs = pack_outputs(ctx)
+    outs.append(
         Output(
             "AGENTS.md",
             strategy="block",
@@ -179,7 +213,7 @@ def outputs(ctx: Context) -> list[Output]:
             content=commands_block(ctx),
             position="bottom",
         )
-    ]
+    )
     if cfg.index != "off":
         outs.append(
             Output(

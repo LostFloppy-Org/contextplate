@@ -205,8 +205,17 @@ def cmd_sync(args) -> int:
 
 def cmd_doctor(args) -> int:
     root = Path(args.dir).resolve()
-    rep = doctor.run(root, load(root))
     fmt = getattr(args, "format", "text")
+    try:
+        cfg = load(root)
+    except (ConfigError, ContentError, ValueError) as e:
+        if fmt == "text":
+            raise
+        rep = doctor.Report()
+        rep.fail(str(e), rule_id="config/error", path=CONFIG_PATH)
+        print(doctor.format_json(rep) if fmt == "json" else doctor.format_sarif(rep))
+        return 1
+    rep = doctor.run(root, cfg)
     if fmt == "json":
         print(doctor.format_json(rep))
     elif fmt == "sarif":

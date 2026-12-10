@@ -15,13 +15,17 @@ from .model import PORTABLE_SKILL_KEYS, SKILL_NAME_RE
 
 PLACEHOLDER = re.compile(r"<(?:Add|One sentence|Delete|[A-Z][a-z]+ [a-z])[^>\n]{2,}>")
 
-SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("AWS access key ID", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
-    ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+SECRET_PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
+    ("fail", "AWS access key ID", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("fail", "GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
+    ("fail", "private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     (
+        "warn",
         "hardcoded Bearer token",
-        re.compile(r"Bearer\s+(?!\$\{)(?!<)[A-Za-z0-9._~+/=-]{16,}"),
+        re.compile(
+            r"Bearer\s+(?!\$\{)(?!<)(?!(?:YOUR|EXAMPLE|PLACEHOLDER|REPLACE|DUMMY|TEST|FAKE|SAMPLE|TOKEN)[A-Z0-9_-]*\b)(?!x{4,}\b)[A-Za-z0-9._~+/=-]{16,}",
+            re.I,
+        ),
     ),
 ]
 
@@ -83,13 +87,13 @@ def format_sarif(rep: Report) -> str:
         if f.level not in level_map:
             continue
         rules.setdefault(f.rule_id, {"id": f.rule_id, "shortDescription": {"text": f.rule_id}})
+        uri = f.path or CONFIG_PATH
         entry: dict = {
             "ruleId": f.rule_id,
             "level": level_map[f.level],
             "message": {"text": f.message},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri}}}],
         }
-        if f.path:
-            entry["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": f.path}}}]
         results.append(entry)
     sarif = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
@@ -110,38 +114,64 @@ def format_sarif(rep: Report) -> str:
     return json.dumps(sarif, indent=2, ensure_ascii=False)
 
 
-def _scan_security(root: Path, rep: Report) -> None:
-    targets: list[Path] = []
+def _scan_file_security(p: Path, display_name: str, sarif_path: str, rep: Report) -> None:
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    for level, label, rx in SECRET_PATTERNS:
+        if rx.search(text):
+            msg = f"{display_name}: possible {label} detected; use environment variable references instead"
+            if level == "fail":
+                rep.fail(msg, rule_id="security/secret", path=sarif_path)
+            else:
+                rep.warn(msg, rule_id="security/secret", path=sarif_path)
+    # Allow a single leading BOM at byte 0, flag any hidden/bidi control characters elsewhere.
+    scan_text = text[1:] if text.startswith("\ufeff") else text
+    if HIDDEN_UNICODE_RE.search(scan_text):
+        rep.fail(
+            f"{display_name}: hidden or bidirectional Unicode control characters detected",
+            rule_id="security/hidden-unicode",
+            path=sarif_path,
+        )
+
+
+def _scan_security(root: Path, cfg: Config, rep: Report) -> None:
+    seen: set[Path] = set()
     for rel in ("AGENTS.md", CONFIG_PATH):
         p = root / rel
         if p.is_file():
-            targets.append(p)
+            seen.add(p.resolve())
+            _scan_file_security(p, rel, rel, rep)
     for sub in ("rules", "skills", "agents"):
         base = root / ".agents" / sub
         if base.is_dir():
-            targets.extend(sorted(p for p in base.rglob("*.md") if p.is_file()))
-
-    for p in targets:
-        rel = p.relative_to(root).as_posix()
-        try:
-            text = p.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        for label, rx in SECRET_PATTERNS:
-            if rx.search(text):
-                rep.fail(
-                    f"{rel}: possible {label} detected; use environment variable references instead",
-                    rule_id="security/secret",
-                    path=rel,
-                )
-        # Allow a single leading BOM at byte 0, flag any hidden/bidi control characters elsewhere.
-        scan_text = text[1:] if text.startswith("\ufeff") else text
-        if HIDDEN_UNICODE_RE.search(scan_text):
-            rep.fail(
-                f"{rel}: hidden or bidirectional Unicode control characters detected",
-                rule_id="security/hidden-unicode",
-                path=rel,
-            )
+            for p in sorted(x for x in base.rglob("*.md") if x.is_file()):
+                rp = p.resolve()
+                if rp in seen:
+                    continue
+                seen.add(rp)
+                rel = p.relative_to(root).as_posix()
+                _scan_file_security(p, rel, rel, rep)
+    # Also scan inherited pack configs and content files.
+    for pack in cfg.pack_roots:
+        for cfg_rel in (CONFIG_PATH, "contextplate.toml"):
+            p = pack / cfg_rel
+            if p.is_file() and p.resolve() not in seen:
+                seen.add(p.resolve())
+                _scan_file_security(p, f"{pack.name}/{cfg_rel}", CONFIG_PATH, rep)
+                break
+        for sub in ("rules", "skills", "agents"):
+            for base in (pack / ".agents" / sub, pack / sub):
+                if base.is_dir():
+                    for p in sorted(x for x in base.rglob("*.md") if x.is_file()):
+                        rp = p.resolve()
+                        if rp in seen:
+                            continue
+                        seen.add(rp)
+                        rel = p.relative_to(pack).as_posix()
+                        _scan_file_security(p, f"{pack.name}/{rel}", CONFIG_PATH, rep)
+                    break
 
 
 def estimate_tokens(text: str) -> int:
@@ -235,11 +265,11 @@ def run(root: Path, cfg: Config) -> Report:
                 )
 
     # security hygiene (secrets & hidden/bidi Unicode)
-    _scan_security(root, rep)
+    _scan_security(root, cfg, rep)
 
     # skills
     for s in ctx.skills:
-        where = f".agents/skills/{s.dir.name}"
+        where = s.source or f".agents/skills/{s.dir.name}"
         if not SKILL_NAME_RE.match(s.name) or len(s.name) > 64:
             rep.fail(
                 f"{where}: skill name `{s.name}` must be lowercase letters, digits, and hyphens (max 64)",
