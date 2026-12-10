@@ -7,7 +7,21 @@ All settings live in `.agents/contextplate.toml`. Edit it, then run `ctxplate sy
 | Key | Default | Meaning |
 |---|---|---|
 | `version` | `1` | Config format version |
+| `extends` | `[]` | List of local directory paths to shared org/team context packs (layered base-first; repo wins) |
 | `harnesses` | tools on your PATH, else claude, codex, copilot, cursor, gemini | Which tools get native files. Valid: `claude`, `codex`, `copilot`, `cursor`, `gemini`, `aider` |
+
+### Inheriting shared packs (`extends`)
+
+Point `extends` at one or more local directories (for example a monorepo root pack, a git submodule, or an internal policy repo):
+
+```toml
+extends = ["../org-agent-pack", "../team-python-pack"]
+```
+
+Packs are resolved recursively in dependency-first, deduplicated order with cycle detection:
+- `[protect].no_read` and `no_edit` start from ContextPlate's defaults (`.env`, lockfiles), then append pack patterns and repo patterns in order.
+- `[commands]`, `[format]`, `[models.*]`, `[mcp.servers.*]`, and `[project]` deep-merge with later packs and repo values winning on conflict. Shared packs should usually omit `[project]` unless intentionally setting a default `preset`.
+- Rules, skills, and agents from each pack's `.agents/{rules,skills,agents}` (or `{rules,skills,agents}`) are materialized into the repo's `.agents/` as owned files on `ctxplate sync`, so every harness (including `AGENTS.md`-only tools and native `.agents/skills/` readers) sees them. Repo files with the same name override pack files cleanly. Duplicate names within a single layer are rejected.
 
 ## `[project]`
 

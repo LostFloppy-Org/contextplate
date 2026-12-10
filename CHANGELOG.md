@@ -8,6 +8,9 @@ Release process: set the date on the version heading below, then tag (see CONTRI
 
 ### Added
 - Cross-harness hook enforcement: Cursor (`.cursor/hooks.json` with `beforeReadFile`, `preToolUse`, and `afterFileEdit`) and GitHub Copilot (`.github/hooks/contextplate.json` with `preToolUse`) now enforce `[protect]` (`no_read`, `no_edit`, generated files) and `[format]` (Cursor) using the shared stdlib hooks in `.agents/hooks/`.
+- Inheritable org/team context packs via top-level `extends = ["path/to/pack"]` in `.agents/contextplate.toml`, layering `protect`, `commands`, `format`, `models`, `mcp`, rules, skills, and agents with repo-local overrides.
+- Machine-readable `ctxplate doctor --format json|sarif` output for CI policy gates and code scanning.
+- Security hygiene checks in `ctxplate doctor`: flags hardcoded secrets/tokens (`security/secret`) and hidden/bidirectional Unicode control characters (`security/hidden-unicode`) in canonical context files.
 
 ## [0.1.1] - 2026-11-29
 

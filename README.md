@@ -109,7 +109,7 @@ Formats were checked against each vendor's documentation; see [docs/harnesses.md
 | `ctxplate init [dir]` | Scaffold a new project. `--preset`, `--harness a,b\|all\|none`, `--with` / `--without` modules |
 | `ctxplate adopt [dir]` | Organize an existing repo. Dry run unless `--apply`; `--minimal` imports only |
 | `ctxplate sync` | Regenerate harness files. `--check` for CI, `--dry-run`, `--force` |
-| `ctxplate doctor` | Budget, placeholders, skill portability, drift. `--strict` fails on warnings |
+| `ctxplate doctor` | Budget, placeholders, skill portability, drift, secret/Unicode checks. `--strict`, `--format text\|json\|sarif` |
 | `ctxplate enable/disable <harness>` | Edit the harness list and sync |
 | `ctxplate list` | Show harnesses, presets, and modules |
 
