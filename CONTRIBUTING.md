@@ -5,7 +5,7 @@ Thanks for helping. Small, focused pull requests are easiest to review. The defa
 ## Setup
 
 ```bash
-git clone https://github.com/deepskpathak/contextplate && cd contextplate
+git clone https://github.com/LostFloppy-Org/contextplate && cd contextplate
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]" pyyaml
 pre-commit install                               # optional: ruff + sync check before each commit

@@ -1,6 +1,6 @@
 # ContextPlate
 
-[![CI](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml/badge.svg)](https://github.com/deepskpathak/contextplate/actions/workflows/ci.yml)
+[![CI](https://github.com/LostFloppy-Org/contextplate/actions/workflows/ci.yml/badge.svg)](https://github.com/LostFloppy-Org/contextplate/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/contextplate)](https://pypi.org/project/contextplate/)
 [![Python](https://img.shields.io/pypi/pyversions/contextplate)](https://pypi.org/project/contextplate/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -39,7 +39,6 @@ Requires Python 3.11+. No runtime dependencies.
 
 ```bash
 pipx install contextplate         # or: uvx contextplate ... (command: ctxplate)
-# before the first PyPI release: pipx install git+https://github.com/deepskpathak/contextplate
 
 # New project
 ctxplate init my-app --preset python          # harnesses default to the agent CLIs on your PATH
@@ -119,8 +118,8 @@ Formats were checked against each vendor's documentation; see [docs/harnesses.md
 Fail builds when generated files drift: run `ctxplate sync --check` in CI, or add the hook to `.pre-commit-config.yaml`:
 
 ```yaml
-- repo: https://github.com/deepskpathak/contextplate
-  rev: v0.1.0
+- repo: https://github.com/LostFloppy-Org/contextplate
+  rev: v0.1.1
   hooks:
     - id: ctxplate-sync-check
     - id: ctxplate-doctor        # optional
