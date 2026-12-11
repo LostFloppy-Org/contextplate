@@ -1,6 +1,6 @@
 # `ctx` Architecture: High-Level Design (HLD) and Low-Level Design (LLD) — v2
 
-11 Dec 2026 (Revised after design review in [ctx-hld-lld-review.md](ctx-hld-lld-review.md); full end-to-end component, data-flow, state-shift, and process-flow diagrams in [ctx-diagrams.md](ctx-diagrams.md))
+11 Dec 2026 (Revised after design review in [ctx-hld-lld-review.md](__legacy__ignore_ctx-hld-lld-review.md); full end-to-end component, data-flow, state-shift, and process-flow diagrams in [ctx-diagrams.md](__legacy__ignore_ctx-diagrams.md))
 
 > **Goal:** A lightweight, repo-aware, harness-agnostic code context system that captures the "why" behind agent-written code, scales across teams safely in a regulated firm, and serves context at agent runtime through hooks, CLI, and MCP.
 > **Initial adapters:** Claude Code and OpenAI Codex CLI, backed by a general middleware designed for both hook-based and non-hook harnesses.

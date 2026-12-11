@@ -2,8 +2,8 @@
 
 11 Dec 2026
 
-**Reviewed:** [ctx-hld-lld.md](ctx-hld-lld.md) (497 lines).
-**Baseline:** [ctx-review.md](ctx-review.md), with [report.md](report.md), [one-pager.md](one-pager.md) and [notes/terminal-harness-surfaces.md](notes/terminal-harness-surfaces.md) as supporting evidence.
+**Reviewed:** [ctx-hld-lld.md](__legacy__ignore_ctx-hld-lld.md) (497 lines).
+**Baseline:** [ctx-review.md](__legacy__ignore_ctx-review.md), with [report.md](__legacy__ignore_report.md), [one-pager.md](__legacy__ignore_one-pager.md) and [notes/terminal-harness-surfaces.md](notes/terminal-harness-surfaces.md) as supporting evidence.
 **Goal tested:** a harness-agnostic, team-shareable, repo-aware session context system that works at scale in a regulated firm.
 
 Citation key: `HLD:L12` is line 12 of `ctx-hld-lld.md`. `REV` is `ctx-review.md`, `RPT` is `report.md`, `OP` is `one-pager.md`, `NOTES` is `notes/terminal-harness-surfaces.md`.
