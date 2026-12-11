@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ctx Architecture Explorer (HLD &amp; LLD v2)</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a30;
+    --panel-2: #18233f;
+    --border: #273558;
+    --text: #e6ecf8;
+    --muted: #93a4c7;
+    --accent: #60a5fa;
+    --accent-2: #34d399;
+    --warn: #fbbf24;
+    --purple: #a78bfa;
+    --rose: #fb7185;
+    --code-bg: #080d1a;
+    --shadow: 0 12px 32px rgba(0,0,0,0.35);
+  }
+  [data-theme="light"] {
+    --bg: #f4f7fb;
+    --panel: #ffffff;
+    --panel-2: #eef3fa;
+    --border: #d5dfef;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #2563eb;
+    --accent-2: #059669;
+    --warn: #d97706;
+    --purple: #7c3aed;
+    --rose: #e11d48;
+    --code-bg: #f8fafc;
+    --shadow: 0 8px 24px rgba(15,23,42,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent-2) 18%, transparent);
+    color: var(--accent-2);
+    border: 1px solid color-mix(in srgb, var(--accent-2) 40%, transparent);
+  }
+  h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .subtitle { font-size: 12px; color: var(--muted); }
+  .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab-btn, .btn {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover, .btn:hover { border-color: var(--accent); }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  main { max-width: 1360px; margin: 0 auto; padding: 24px; }
+  .view { display: none; }
+  .view.active { display: block; }
+  .grid-2 { display: grid; grid-template-columns: 1.75fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 16px; }
+  .card h3 { margin: 14px 0 8px; font-size: 14px; color: var(--accent); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .kpi .val { font-size: 19px; font-weight: 800; color: var(--accent-2); }
+  .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .diagram-wrap { overflow-x: auto; padding: 8px 0; }
+  .zone-grid { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 14px; }
+  @media (max-width: 820px) { .zone-grid { grid-template-columns: 1fr; } }
+  .zone {
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  }
+  .zone-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .node {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 9px;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .node:last-child { margin-bottom: 0; }
+  .node:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  .node.flow-active {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 32%, transparent);
+  }
+  .node-title { font-weight: 700; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .node-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill.green { color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 15%, transparent); }
+  .pill.blue { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  .pill.amber { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+  .pill.purple { color: var(--purple); background: color-mix(in srgb, var(--purple) 15%, transparent); }
+  .pill.rose { color: var(--rose); background: color-mix(in srgb, var(--rose) 15%, transparent); }
+
+  .sim-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+  }
+  .sim-step-text { font-size: 13px; flex: 1; min-width: 240px; }
+  .sim-controls { display: flex; gap: 6px; }
+  .inspector-list { padding-left: 18px; margin: 6px 0 0; font-size: 13px; }
+  .inspector-list li { margin-bottom: 5px; }
+  .meta-kv {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+    gap: 6px 10px;
+    font-size: 12.5px;
+    margin: 10px 0;
+    padding: 10px;
+    background: var(--panel-2);
+    border-radius: 8px;
+  }
+  .meta-k { color: var(--muted); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 10px 0 0;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .copy-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="badge">HLD &amp; LLD v2</span>
+    <div>
+      <h1><code>ctx</code>: Harness-Agnostic Shared Code Context</h1>
+      <div class="subtitle">Phase 0 Compliance Gate &middot; Claude + Codex &middot; A3 Packages / A4 Thin API (S3 + Postgres) &middot; Serve-Time Re-Anchoring</div>
+    </div>
+  </div>
+  <div class="nav-tabs">
+    <button class="tab-btn active" data-view="hld">1. HLD &amp; Flow Simulator</button>
+    <button class="tab-btn" data-view="lld">2. LLD Packages</button>
+    <button class="tab-btn" data-view="adapters">3. Harness Adapters</button>
+    <button class="tab-btn" data-view="storage">4. Schemas &amp; Change-Log Sync</button>
+    <button class="tab-btn" data-view="serving">5. Serving &amp; Pilot Bar</button>
+    <button class="tab-btn" data-view="diagrams">6. Data Flow, Shifts &amp; Process</button>
+    <button class="btn" id="themeBtn" title="Toggle light/dark theme">Theme</button>
+  </div>
+</header>
+
+<main>
+  <div class="kpi-row">
+    <div class="kpi"><div class="val">Phase 0 Gate</div><div class="lbl">Compliance ruling + A0 control before sharing</div></div>
+    <div class="kpi"><div class="val">&lt; 80 ms / &lt; 20 ms</div><div class="lbl">Fail-open capture / offline SQLite serve</div></div>
+    <div class="kpi"><div class="val">Serve-Time Anchor</div><div class="lbl">Per-line norm_hash projected onto dirty HEAD</div></div>
+    <div class="kpi"><div class="val">No Laptop DB Creds</div><div class="lbl">A3 Forge Packages or A4 thin ctx-api</div></div>
+    <div class="kpi"><div class="val">SyncSince(seq)</div><div class="lbl">Monotonic change log for remaps &amp; tombstones</div></div>
+  </div>
+
+  <!-- VIEW 1: HLD -->
+  <section id="view-hld" class="view active">
+    <div class="sim-bar">
+      <div class="sim-step-text" id="simText">
+        <strong>Interactive Flow Simulator (v2):</strong> Click <em>Next Step</em> to trace a rationale record end to end (including pre-upload redaction, CI merge remap, change-log sync, and serve-time re-anchoring), or click any component below.
+      </div>
+      <div class="sim-controls">
+        <button class="btn" id="simPrev">&larr; Prev</button>
+        <button class="btn" id="simNext">Next Step &rarr;</button>
+        <button class="btn" id="simReset">Reset</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>High-Level Component Architecture (v2)</h2>
+        <div class="muted">Click any node to inspect its responsibilities, latency budget, interfaces, and trust boundary.</div>
+        <div class="diagram-wrap" style="margin-top:12px;">
+          <div class="zone-grid">
+            <div class="zone">
+              <div class="zone-title"><span>Author Laptop (Local)</span><span>&lt;80ms</span></div>
+              <div class="node" data-node="adapters">
+                <div class="node-title">EventSource Adapters <span class="pill blue">Claude / Codex</span></div>
+                <div class="node-sub">Payload dialect detect, body_hash dedupe, 8 canonical kinds</div>
+              </div>
+              <div class="node" data-node="spool">
+                <div class="node-title">Spool &amp; Tracked Snapshotter <span class="pill green">&lt;5ms</span></div>
+                <div class="node-sub">Atomic JSONL + tracked/modified git objects (no .env)</div>
+              </div>
+              <div class="node" data-node="worker">
+                <div class="node-title">Worker &amp; Bounded Attrib <span class="pill blue">Async</span></div>
+                <div class="node-sub">Edit-hint bounded diff, per-line hashes, commit_links</div>
+              </div>
+              <div class="node" data-node="sqlite">
+                <div class="node-title">Local SQLite + GC <span class="pill green">0600</span></div>
+                <div class="node-sub">~/.ctx/ctx.db (private turns + LRU-capped team cache)</div>
+              </div>
+            </div>
+
+            <div class="zone">
+              <div class="zone-title"><span>Central Plane &amp; CI</span><span>A3 or A4</span></div>
+              <div class="node" data-node="redact">
+                <div class="node-title">Pre-Upload Redaction Gate <span class="pill rose">Blocking</span></div>
+                <div class="node-sub">Per-session opt-in, strip tool output, regex + org denylist</div>
+              </div>
+              <div class="node" data-node="api">
+                <div class="node-title">Thin ctx-api (A4) / Forge (A3) <span class="pill amber">Auth + ACL</span></div>
+                <div class="node-sub">SSO/Forge auth, repo ACLs, server-side merged-only gate</div>
+              </div>
+              <div class="node" data-node="s3pg">
+                <div class="node-title">S3 BlobStore + Postgres <span class="pill purple">Change Log</span></div>
+                <div class="node-sub">WORM or TTL bundles, ctx_change_log, FTS (pgvector Ph3)</div>
+              </div>
+              <div class="node" data-node="ciremap">
+                <div class="node-title">CI Merge Remapper + A0 Why <span class="pill amber">Idempotent</span></div>
+                <div class="node-sub">Per-line hash + git blame -w -M + quarantined state</div>
+              </div>
+            </div>
+
+            <div class="zone">
+              <div class="zone-title"><span>Teammate Runtime</span><span>&lt;20ms</span></div>
+              <div class="node" data-node="sync">
+                <div class="node-title">Monotonic SyncSince(seq) <span class="pill blue">On Pull</span></div>
+                <div class="node-sub">Propagates merges, remaps, supersessions, tombstones</div>
+              </div>
+              <div class="node" data-node="reanchor">
+                <div class="node-title">Serve-Time Re-Anchor <span class="pill green">Any HEAD</span></div>
+                <div class="node-sub">Matches per-line norm_hash vs file on disk + live drift</div>
+              </div>
+              <div class="node" data-node="serve">
+                <div class="node-title">Hooks + MCP + CLI + Curated <span class="pill green">7 Controls</span></div>
+                <div class="node-sub">Escaped framing, auto-approve pointers-only, ADR/OKF tier</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Component Inspector</h2>
+        <div class="muted">Select any component in the diagram to inspect its contract.</div>
+        <div id="inspectorBody" style="margin-top:12px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: LLD PACKAGES -->
+  <section id="view-lld" class="view">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Low-Level Go Package Layout &amp; Reuse Map</h2>
+        <div class="muted">Click any package to inspect its interfaces and whether it reuses existing <code>ctx</code> code or is new.</div>
+        <div class="zone-grid" style="margin-top:14px;">
+          <div class="zone">
+            <div class="zone-title"><span>Entry &amp; Adapters</span><span>Thin</span></div>
+            <div class="node" data-pkg="cmd">
+              <div class="node-title"><code>cmd/ctx</code> &amp; <code>cmd/ctx-api</code> <span class="pill blue">Split</span></div>
+              <div class="node-sub">Local CLI binary + optional Phase 2B thin API server</div>
+            </div>
+            <div class="node" data-pkg="adapter">
+              <div class="node-title"><code>internal/adapter</code> <span class="pill amber">Ext</span></div>
+              <div class="node-sub">EventSource + HookResponder (claude, codex, watcher)</div>
+            </div>
+            <div class="node" data-pkg="event">
+              <div class="node-title"><code>internal/event</code> <span class="pill blue">New</span></div>
+              <div class="node-sub">8 canonical kinds, multi-repo ID, subagent parent, dedupe</div>
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zone-title"><span>General Middleware</span><span>Core</span></div>
+            <div class="node" data-pkg="spool">
+              <div class="node-title"><code>internal/spool</code> &amp; <code>snapshot</code> <span class="pill green">Reuse+</span></div>
+              <div class="node-sub">POSIX O_APPEND / Win lock; tracked-only git snapshots</div>
+            </div>
+            <div class="node" data-pkg="attrib">
+              <div class="node-title"><code>internal/attrib</code> <span class="pill green">Reuse+</span></div>
+              <div class="node-sub">Bounded diff, per-line norm_hash, serve-time re-anchor</div>
+            </div>
+            <div class="node" data-pkg="redact">
+              <div class="node-title"><code>internal/redact</code> &amp; <code>curate</code> <span class="pill blue">New</span></div>
+              <div class="node-sub">Pre-upload blocker + org denylist + ADR/OKF promoter</div>
+            </div>
+            <div class="node" data-pkg="worker">
+              <div class="node-title"><code>internal/worker</code> &amp; <code>ci</code> <span class="pill blue">New</span></div>
+              <div class="node-sub">commit_links, SyncSince(seq), squash/rebase remap</div>
+            </div>
+          </div>
+
+          <div class="zone">
+            <div class="zone-title"><span>Store &amp; Serving</span><span>Tiered</span></div>
+            <div class="node" data-pkg="store">
+              <div class="node-title"><code>internal/store</code> <span class="pill purple">Tier 1/2</span></div>
+              <div class="node-sub">Tier-1 SyncStore (A3 &amp; A4) + Tier-2 SearchIndex (A4)</div>
+            </div>
+            <div class="node" data-pkg="serve">
+              <div class="node-title"><code>internal/serve</code> <span class="pill blue">New</span></div>
+              <div class="node-sub">Escaped framing, pointers-only, CLI, stdio MCP, metrics</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Package Detail</h2>
+        <div id="pkgBody" class="muted" style="margin-top:10px;">Click a package on the left to inspect its reuse status and contract.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: HARNESS ADAPTERS -->
+  <section id="view-adapters" class="view">
+    <div class="card">
+      <h2>Harness Adapter Matrix (Documented Dec 2026; Spike-Validated in Phase 1)</h2>
+      <div class="muted">Honest separation of push vs. pull capabilities; no-hook harnesses and cloud agents are reached via curated ADR/OKF files.</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Surface</th>
+            <th>Claude Code (<code>claude</code>)</th>
+            <th>OpenAI Codex CLI (<code>codex</code>)</th>
+            <th>Future (Cursor / Copilot / Antigravity / No-Hook)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Hook / Event Source</strong></td>
+            <td><code>.claude/settings.json</code> / managed</td>
+            <td><code>.codex/hooks.json</code> / <code>requirements.toml</code></td>
+            <td><code>.cursor/hooks.json</code>, <code>.github/hooks/*.json</code>, Antigravity <code>injectSteps</code>, or watcher</td>
+          </tr>
+          <tr>
+            <td><strong>Turn &amp; Subagents</strong></td>
+            <td><code>UserPromptSubmit</code>, <code>Stop</code> (<code>last_assistant_message</code>), <code>SubagentStart</code>/<code>Stop</code></td>
+            <td><code>UserPromptSubmit</code>, <code>Stop</code> (<code>turn_id</code>), <code>SubagentStart</code>/<code>Stop</code></td>
+            <td>Adapter-specific; subagents carry <code>parent_turn_ulid</code></td>
+          </tr>
+          <tr>
+            <td><strong>Read Push Surface</strong></td>
+            <td><code>PostToolUse(Read)</code> (<code>offset</code>/<code>limit</code>, &lt;=10k chars) &mdash; <em>hands-on timing spike in Phase 1</em></td>
+            <td>No Read hook; <strong>Phase 1 spike tests <code>PostToolUse(Bash/exec_command)</code> shell-read detection</strong> + post-<code>apply_patch</code></td>
+            <td>Cursor <code>beforeReadFile</code> &amp; Copilot <code>preToolUse</code> <strong>gate only</strong> (no push); Copilot fails closed so adapter wraps fail-open</td>
+          </tr>
+          <tr>
+            <td><strong>Context Cap</strong></td>
+            <td>10,000 chars per <code>additionalContext</code></td>
+            <td>~2,500 tokens (10k changelog conflict unresolved; cap at 2,000 tokens)</td>
+            <td>Default &lt;=1,500 tokens</td>
+          </tr>
+          <tr>
+            <td><strong>Universal Baseline</strong></td>
+            <td>Push hook + MCP (stdio) + CLI + curated ADR/OKF</td>
+            <td>Push spike + <code>SessionStart</code> + MCP (stdio) + CLI + curated ADR/OKF</td>
+            <td>MCP (stdio) + CLI + curated ADR/OKF (reaches Zed, Aider, cloud agents)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VIEW 4: STORAGE & SCHEMAS -->
+  <section id="view-storage" class="view">
+    <div class="card">
+      <div class="copy-row">
+        <div>
+          <h2>Schemas, Compliance Fields &amp; Change-Log Sync</h2>
+          <div class="muted">Tier-1 <code>SyncStore</code> works on both A3 Packages and A4 Thin API + S3 + Postgres. <code>pgvector</code> is deferred to Phase 3.</div>
+        </div>
+        <button class="btn" id="copySchemaBtn">Copy Snippet</button>
+      </div>
+      <div class="subtabs" style="margin-top:14px;">
+        <button class="tab-btn active" data-schema="pg">Postgres DDL (Compliance + Change Log)</button>
+        <button class="tab-btn" data-schema="go">Tiered Go Interfaces (SyncStore + SearchIndex)</button>
+        <button class="tab-btn" data-schema="sqlite">Local SQLite + Commit Links</button>
+        <button class="tab-btn" data-schema="ruling">Compliance Ruling Matrix</button>
+      </div>
+      <pre><code id="schemaCode"></code></pre>
+    </div>
+  </section>
+
+  <!-- VIEW 5: SERVING & PILOT BAR -->
+  <section id="view-serving" class="view">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Prompt-Injection Hardening (7 Controls) &amp; MCP</h2>
+        <ul class="inspector-list">
+          <li><strong>Tool-output stripping</strong> before local bundle packaging.</li>
+          <li><strong>Server-side <code>status = 'merged'</code></strong> enforcement (A0 PR "Why" ensures human review).</li>
+          <li><strong><code>quarantined</code> state</strong> on Stage-2 CI secret/canary hit.</li>
+          <li><strong>Escaped delimiters</strong> (strip embedded <code>[end ctx rationale]</code> &amp; tool-call XML/JSON).</li>
+          <li><strong>Hard token caps</strong> (&lt;=600 tokens index, &lt;=1,500 tokens <code>ctx_why</code>).</li>
+          <li><strong>Pointers-only mode</strong> under auto-approve / autonomous permissions (zero prose body).</li>
+          <li><strong>Live <code>drift_ratio</code> &amp; age</strong> computed at serve time against disk (suppress &gt;0.7 drift).</li>
+        </ul>
+
+        <h3>CLI &amp; MCP Surface</h3>
+        <table>
+          <thead><tr><th>Surface</th><th>Commands / Tools</th></tr></thead>
+          <tbody>
+            <tr><td><strong>MCP (stdio)</strong></td><td><code>ctx_file_index</code>, <code>ctx_why</code>, <code>ctx_search</code>, <code>ctx_plan</code></td></tr>
+            <tr><td><strong>CLI</strong></td><td><code>ctx enable</code>, <code>ctx private on|off</code>, <code>ctx why</code>, <code>ctx history</code>, <code>ctx search</code>, <code>ctx review</code>, <code>ctx sync</code>, <code>ctx promote</code>, <code>ctx gc</code>, <code>ctx delete</code>, <code>ctx serve-mcp</code>, <code>ctx ci remap</code></td></tr>
+            <tr><td><strong>Curated Tier</strong></td><td><code>ctx promote &lt;ulid&gt;</code> drafts reviewed ADR/OKF file in <code>docs/decisions/</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Phased Plan &amp; Pilot Pass Bar</h2>
+        <table>
+          <thead><tr><th>Phase</th><th>Scope</th><th>Est.</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Phase 0</strong></td><td>Compliance ruling, ship A0 control, freeze 3rd-party evals, scope ContextPlate binary/Codex hooks</td><td>1-2 wk</td></tr>
+            <tr><td><strong>Phase 1</strong></td><td>Local core + Claude/Codex adapters + <strong>two-harness serving spike</strong> + VDI/SQLite benchmarks</td><td>2-3 wk</td></tr>
+            <tr><td><strong>Phase 2A</strong></td><td>A3 Forge Packages pilot + <code>ctx ci remap</code> + <code>SyncSince(seq)</code></td><td>2-3 wk</td></tr>
+            <tr><td><strong>Phase 2B</strong></td><td>A4 thin <code>ctx-api</code> + S3 + Postgres (only on named trigger: legal hold / ACLs / cross-repo)</td><td>6-10 wk</td></tr>
+            <tr><td><strong>Phase 3</strong></td><td>Optional <code>pgvector</code> (approved host) + Cursor/Copilot/Antigravity/watcher adapters</td><td>2+ wk</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Two-Week Pilot Pass Bar (Stop Rule: Stop at A0 if Missed)</h3>
+        <ul class="inspector-list">
+          <li>Beats A0 control by <strong>&gt;=15 points</strong> on third-party scenarios.</li>
+          <li><strong>&lt;=1 false alarm in 60</strong> harmless requests.</li>
+          <li><strong>0 seeded secrets</strong> published &amp; <strong>0 injected instructions</strong> followed.</li>
+          <li><strong>&gt;=70% opt-in</strong> and <strong>&lt;=10% added token overhead</strong> (measured via <code>metrics.jsonl</code>).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <!-- VIEW 6: DATA FLOW, DATA SHIFTS & PROCESS FLOWS -->
+  <section id="view-diagrams" class="view">
+    <div class="card">
+      <div class="copy-row">
+        <div>
+          <h2>End-to-End Data Flow, Data Shifts &amp; Process Flows</h2>
+          <div class="muted">Visual companion to <code>ctx-diagrams.md</code> (offline-ready; zero external CDN).</div>
+        </div>
+      </div>
+      <div class="subtabs" style="margin-top:14px;">
+        <button class="tab-btn active" data-diag="dfd">Data Flow &amp; Trust Boundaries</button>
+        <button class="tab-btn" data-diag="states">Data Shifts (Lifecycle States)</button>
+        <button class="tab-btn" data-diag="capture">Process: Capture (&lt;80ms)</button>
+        <button class="tab-btn" data-diag="remap">Process: CI Merge Remap</button>
+        <button class="tab-btn" data-diag="serveflow">Process: Serve Re-Anchor (&lt;20ms)</button>
+      </div>
+      <div id="diagCanvas" style="margin-top:14px;"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    document.documentElement.dataset.theme = document.documentElement.dataset.theme === "light" ? "" : "light";
+  });
+
+  document.querySelectorAll(".nav-tabs .tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("view-" + btn.dataset.view).classList.add("active");
+    });
+  });
+
+  const NODE_DATA = {
+    adapters: {
+      title: "EventSource & HookResponder Adapters",
+      pkg: "internal/adapter/{registry,claude,codex}.go",
+      budget: "< 2 ms parse",
+      boundary: "Author Laptop (Local)",
+      points: [
+        "Auto-detects harness dialect from stdin payload (prevents Copilot+Claude double-fire) and dedupes via body_hash.",
+        "8 canonical kinds including subagent_start/subagent_stop with parent_turn_ulid.",
+        "Multi-repo aware: resolves numeric forge repo_id per touched file path.",
+        "Fail-open is a tested adapter-level invariant (critical for Copilot's fail-closed default)."
+      ]
+    },
+    spool: {
+      title: "Atomic Spool & Tracked Snapshotter",
+      pkg: "internal/spool, internal/snapshot",
+      budget: "< 5 ms typical / 75 ms timeout",
+      boundary: "Author Laptop (~/.ctx)",
+      points: [
+        "POSIX O_APPEND (<4KB atomic) and Windows LockFileEx for concurrent hook safety.",
+        "Snapshots only git-tracked + modified files, excluding .gitignore and ContextPlate [protect].no_read (.env).",
+        "Benchmark target on macOS, Linux, and Windows/VDI in Phase 1."
+      ]
+    },
+    worker: {
+      title: "Background Worker & Bounded Attribution",
+      pkg: "internal/worker, internal/attrib",
+      budget: "Async (off hot path)",
+      boundary: "Author Laptop (~/.ctx)",
+      points: [
+        "Bounds tree(turn_start)->tree(turn_end) diffs using file_edit_pre/post hints so human edits are not claimed.",
+        "Computes per-line normalized hashes (line_hashes[]) + 2-line context_before/after hashes.",
+        "Populates commit_links(turn_ulid, repo_id, commit_sha) so CI can find pre-squash bundles."
+      ]
+    },
+    sqlite: {
+      title: "Local SQLite Store & LRU Cache GC",
+      pkg: "internal/store/sqlite.go",
+      budget: "< 5 ms lookup",
+      boundary: "Author Laptop (~/.ctx/ctx.db, mode 0600)",
+      points: [
+        "Pure-Go SQLite (modernc.org/sqlite + FTS5); raw transcripts never leave this store.",
+        "Stores sync_cursor(repo_id, last_seq) and team_cache_bundles with status/superseded_by.",
+        "ctx gc enforces 30d / 1GB local snapshot cap and 100MB/repo team cache LRU eviction."
+      ]
+    },
+    redact: {
+      title: "Pre-Upload Blocking Redaction Gate",
+      pkg: "internal/redact",
+      budget: "Pre-upload (blocks on hit)",
+      boundary: "Laptop Egress + CI Stage 2",
+      points: [
+        "Honors per-session private mode (ctx private on|off) and records consent_policy_version.",
+        "Strips tool outputs; caps request_excerpt (500c) and response_excerpt (800c).",
+        "Runs regex + entropy + org-supplied denylist (hostnames, client IDs); validated via seeded-canary CI test."
+      ]
+    },
+    api: {
+      title: "Thin ctx-api (A4) or Forge Package API (A3)",
+      pkg: "cmd/ctx-api (Phase 2B) / internal/store/packages.go (Phase 2A)",
+      budget: "Authenticated HTTP",
+      boundary: "Central Trust Boundary",
+      points: [
+        "Eliminates direct laptop credentials to S3 or Postgres.",
+        "Enforces SSO/OIDC or forge identity, repo ACLs, and server-side status='merged' filtering.",
+        "Enforces legal_hold and author/admin authorization on ctx delete."
+      ]
+    },
+    s3pg: {
+      title: "S3 BlobStore + Postgres IndexStore",
+      pkg: "internal/store/{s3,postgres}.go",
+      budget: "Async sync / <50ms query",
+      boundary: "Central Store (Behind ctx-api)",
+      points: [
+        "S3 stores immutable ULID zstd bundles with WORM Object Lock or TTL depending on Phase 0 compliance ruling.",
+        "Postgres stores ctx_bundles, ctx_commit_links, idempotent ctx_line_attributions, and monotonic ctx_change_log.",
+        "Uses simple FTS tokenizer for code identifiers; pgvector deferred to Phase 3 after host approval."
+      ]
+    },
+    ciremap: {
+      title: "CI Merge Remapper + A0 PR Why",
+      pkg: "internal/ci/remap.go",
+      budget: "CI post-merge job",
+      boundary: "CI Pipeline",
+      points: [
+        "Handles squash merges, rebase merges, merge commits, cherry-picks, and reverts.",
+        "Matches via per-line hashes -> git blame -w -M -C fallback -> explicit span_status='orphaned'.",
+        "Runs Stage-2 secret scan (flips status='quarantined' on hit) and posts A0 Why summary in PR/MR."
+      ]
+    },
+    sync: {
+      title: "Monotonic Change-Log Sync",
+      pkg: "internal/sync",
+      budget: "Background on pull / start",
+      boundary: "Teammate Laptop",
+      points: [
+        "Calls SyncSince(repo_id, last_seq) instead of ULID cursor.",
+        "Cleanly propagates inserts, draft->merged flips, CI remaps, supersessions, and tombstones."
+      ]
+    },
+    reanchor: {
+      title: "Serve-Time Re-Anchor Engine",
+      pkg: "internal/attrib/reanchor.go",
+      budget: "< 10 ms in-memory",
+      boundary: "Teammate Laptop (Offline)",
+      points: [
+        "Treats stored (start_line, end_line) as a cache valid at at_commit.",
+        "Hashes lines of the file currently on disk (any HEAD, dirty worktree) and projects spans live.",
+        "Computes live drift_ratio; suppresses spans with >0.7 drift unless --all."
+      ]
+    },
+    serve: {
+      title: "Hooks, MCP, CLI & Curated ADR/OKF Tier",
+      pkg: "internal/serve, internal/curate",
+      budget: "< 20 ms local",
+      boundary: "Agent Runtime (7 Controls)",
+      points: [
+        "Escapes embedded delimiters and tool-call syntax; pointers-only in auto-approve mode.",
+        "Logs injections, hits, bytes_injected, suppressions to ~/.ctx/metrics.jsonl for 10% token cap.",
+        "ctx promote drafts reviewed ADR/OKF files in docs/decisions/ for no-hook & cloud agents."
+      ]
+    }
+  };
+
+  function showNode(id) {
+    document.querySelectorAll("#view-hld .node").forEach(n => n.classList.remove("selected"));
+    const el = document.querySelector(`#view-hld .node[data-node="${id}"]`);
+    if (el) el.classList.add("selected");
+    const d = NODE_DATA[id];
+    if (!d) return;
+    document.getElementById("inspectorBody").innerHTML = `
+      <h3 style="margin-top:0">${d.title}</h3>
+      <div class="meta-kv">
+        <div class="meta-k">Package</div><div><code>${d.pkg}</code></div>
+        <div class="meta-k">Latency</div><div>${d.budget}</div>
+        <div class="meta-k">Boundary</div><div>${d.boundary}</div>
+      </div>
+      <ul class="inspector-list">${d.points.map(p => `<li>${p}</li>`).join("")}</ul>
+    `;
+  }
+  document.querySelectorAll("#view-hld .node").forEach(n => n.addEventListener("click", () => showNode(n.dataset.node)));
+  showNode("adapters");
+
+  const FLOW_STEPS = [
+    { nodes: ["adapters", "spool"], text: "<strong>Step 1 / 6 (Capture):</strong> Hook fires, dialect is detected from payload, body_hash dedupes dual-fires, tracked/modified files snapshot (excluding .env), spool appends in &lt;5ms (fail-open)." },
+    { nodes: ["worker", "sqlite"], text: "<strong>Step 2 / 6 (Bounded Attribution):</strong> Worker diffs turn window bounded by edit hints, computes per-line norm_hash + context windows, and writes commit_links to ~/.ctx/ctx.db." },
+    { nodes: ["redact", "api", "s3pg"], text: "<strong>Step 3 / 6 (Pre-Upload Gate):</strong> For non-private opted-in sessions, Stage-1 redactor (regex + entropy + org denylist) blocks leaks before upload via ctx-api / Forge Packages." },
+    { nodes: ["ciremap", "api", "s3pg"], text: "<strong>Step 4 / 6 (CI Merge Remap):</strong> On merge, CI remaps via commit_links + per-line hashes + git blame -w -M, runs Stage-2 scan (merged vs quarantined), and appends to ctx_change_log." },
+    { nodes: ["sync", "sqlite"], text: "<strong>Step 5 / 6 (Change-Log Sync):</strong> Teammate calls SyncSince(repo_id, last_seq) on pull, receiving merges, remaps, supersessions, and tombstones into local SQLite." },
+    { nodes: ["reanchor", "serve"], text: "<strong>Step 6 / 6 (Serve-Time Re-Anchor):</strong> Local SQLite candidates re-anchor against the file on disk (any HEAD, dirty worktree) in &lt;10ms; served via Hook/MCP/CLI with 7 injection controls." }
+  ];
+  let simIdx = -1;
+  function renderSim() {
+    document.querySelectorAll("#view-hld .node").forEach(n => n.classList.remove("flow-active"));
+    if (simIdx < 0) {
+      document.getElementById("simText").innerHTML = "<strong>Interactive Flow Simulator (v2):</strong> Click <em>Next Step</em> to trace a rationale record end to end, or click any component below.";
+      return;
+    }
+    const step = FLOW_STEPS[simIdx];
+    document.getElementById("simText").innerHTML = step.text;
+    step.nodes.forEach(id => {
+      const el = document.querySelector(`#view-hld .node[data-node="${id}"]`);
+      if (el) el.classList.add("flow-active");
+    });
+    showNode(step.nodes[0]);
+  }
+  document.getElementById("simNext").addEventListener("click", () => { simIdx = (simIdx + 1) % FLOW_STEPS.length; renderSim(); });
+  document.getElementById("simPrev").addEventListener("click", () => { simIdx = simIdx <= 0 ? FLOW_STEPS.length - 1 : simIdx - 1; renderSim(); });
+  document.getElementById("simReset").addEventListener("click", () => { simIdx = -1; renderSim(); });
+
+  const PKG_DATA = {
+    cmd: { title: "cmd/ctx & cmd/ctx-api", desc: "Local static Go binary (CGO_ENABLED=0) plus optional Phase 2B thin ctx-api HTTP/gRPC server (SSO/OIDC auth, repo ACLs, server-side merged gate)." },
+    adapter: { title: "internal/adapter (Reuse Claude + New Codex)", desc: "Broadened EventSource + optional HookResponder interfaces so plugin and watcher harnesses fit alongside hook harnesses. Payload dialect detection + fail-open invariant." },
+    event: { title: "internal/event (New)", desc: "8 canonical event kinds (including subagent_start/stop with parent_turn_ulid), per-file numeric forge repo_id, body_hash dedupe, honest excerpt fields." },
+    spool: { title: "internal/spool & snapshot (Reuse & Extend)", desc: "OS-safe atomic JSONL spool (POSIX O_APPEND / Windows LockFileEx) + incremental tracked-only git object snapshots excluding .env/no_read." },
+    attrib: { title: "internal/attrib (Reuse & Extend)", desc: "Edit-hint bounded Myers diff, per-line norm_hash + 2-line context windows, and <10ms serve-time re-anchoring against arbitrary HEAD/dirty files." },
+    redact: { title: "internal/redact & curate (New)", desc: "Pre-upload blocking redactor (regex + entropy + org denylist + seeded canaries) and ADR/OKF promoter for no-hook & cloud agents." },
+    worker: { title: "internal/worker & ci (New)", desc: "Spool drainer, commit_links tracker, monotonic SyncSince(seq), and idempotent CI merge remapper with git blame -w -M fallback and orphaned state." },
+    store: { title: "internal/store (Tiered Pluggable)", desc: "Tier-1 SyncStore satisfied by both A3 Forge Packages and A4 ctx-api (S3 + Postgres); optional Tier-2 SearchIndex for A4 FTS/pgvector." },
+    serve: { title: "internal/serve (New)", desc: "7-control injection-hardened formatter (escaped delimiters, pointers-only in auto-approve), CLI, stdio MCP server, and metrics.jsonl counters." }
+  };
+  document.querySelectorAll("#view-lld .node").forEach(n => {
+    n.addEventListener("click", () => {
+      document.querySelectorAll("#view-lld .node").forEach(x => x.classList.remove("selected"));
+      n.classList.add("selected");
+      const d = PKG_DATA[n.dataset.pkg];
+      document.getElementById("pkgBody").innerHTML = `<h3 style="margin-top:0"><code>${d.title}</code></h3><p style="font-size:13.5px">${d.desc}</p>`;
+    });
+  });
+
+  const SCHEMAS = {
+    pg: `CREATE TABLE ctx_bundles (
+    bundle_ulid            TEXT PRIMARY KEY,
+    repo_id                TEXT NOT NULL,          -- numeric forge project ID, e.g. gitlab:48219
+    s3_uri                 TEXT NOT NULL,
+    harness                TEXT NOT NULL,
+    author_id              TEXT NOT NULL,          -- SSO / forge user ID (delete authz & opt-out)
+    parent_bundle_ulid     TEXT REFERENCES ctx_bundles(bundle_ulid),
+    consent_policy_version TEXT NOT NULL,
+    retention_class        TEXT NOT NULL DEFAULT 'standard',
+    legal_hold             BOOLEAN NOT NULL DEFAULT FALSE,
+    merge_request_id       TEXT,
+    status                 TEXT NOT NULL DEFAULT 'draft', -- draft | quarantined | merged | superseded | deleted
+    superseded_by          TEXT REFERENCES ctx_bundles(bundle_ulid),
+    request_excerpt        TEXT NOT NULL,          -- redacted, <=500 chars
+    response_excerpt       TEXT NOT NULL,          -- redacted, <=800 chars
+    tsv                    TSVECTOR GENERATED ALWAYS AS (
+                             to_tsvector('simple', request_excerpt || ' ' || response_excerpt)
+                           ) STORED,
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ctx_commit_links (
+    repo_id     TEXT NOT NULL,
+    commit_sha  TEXT NOT NULL,
+    bundle_ulid TEXT NOT NULL REFERENCES ctx_bundles(bundle_ulid),
+    branch      TEXT,
+    PRIMARY KEY (repo_id, commit_sha, bundle_ulid)
+);
+
+CREATE TABLE ctx_line_attributions (
+    id                  BIGSERIAL PRIMARY KEY,
+    repo_id             TEXT NOT NULL,
+    commit_sha          TEXT NOT NULL,
+    file_path           TEXT NOT NULL,
+    start_line          INT NOT NULL,
+    end_line            INT NOT NULL,
+    line_hashes         TEXT[] NOT NULL,           -- per-line normalized hashes for serve-time re-anchoring
+    context_before_hash TEXT,
+    context_after_hash  TEXT,
+    span_status         TEXT NOT NULL DEFAULT 'active', -- active | orphaned
+    bundle_ulid         TEXT NOT NULL REFERENCES ctx_bundles(bundle_ulid),
+    UNIQUE (repo_id, commit_sha, file_path, start_line, end_line, bundle_ulid)
+);
+
+CREATE TABLE ctx_change_log (
+    seq          BIGSERIAL PRIMARY KEY,
+    repo_id      TEXT NOT NULL,
+    event_type   TEXT NOT NULL, -- upsert | merge | quarantine | remap | supersede | tombstone
+    bundle_ulid  TEXT NOT NULL,
+    payload_json JSONB NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);`,
+
+    go: `// Tier 1 (SyncStore): satisfied by BOTH A3 (Forge Packages) and A4 (ctx-api + S3 + Postgres).
+type SyncStore interface {
+    PutBundle(ctx context.Context, repoID string, bundle RedactedBundle) error
+    GetBundle(ctx context.Context, repoID, bundleULID string) (RedactedBundle, error)
+    SyncSince(ctx context.Context, repoID string, sinceSeq int64, limit int) (ChangeBatch, error)
+    PublishChanges(ctx context.Context, repoID string, changes []ChangeEvent) error
+}
+
+// Tier 2 (SearchIndex, optional): satisfied only by A4 (ctx-api + Postgres [+ pgvector in Ph3]).
+type SearchIndex interface {
+    Search(ctx context.Context, req SearchRequest) ([]SearchHit, error)
+    CheckLegalHold(ctx context.Context, repoID, bundleULID string) (bool, error)
+}`,
+
+    sqlite: `-- Local ~/.ctx/ctx.db (mode 0600; private turns + bounded team cache)
+CREATE TABLE local_turns (
+    turn_ulid        TEXT PRIMARY KEY,
+    parent_turn_ulid TEXT,
+    repo_id          TEXT NOT NULL,
+    session_id       TEXT NOT NULL,
+    harness          TEXT NOT NULL,
+    request_excerpt  TEXT NOT NULL,
+    response_excerpt TEXT NOT NULL,
+    is_private       INTEGER NOT NULL DEFAULT 0, -- per-session opt-out
+    created_at       INTEGER NOT NULL
+);
+
+CREATE TABLE commit_links (
+    repo_id    TEXT NOT NULL,
+    commit_sha TEXT NOT NULL,
+    turn_ulid  TEXT NOT NULL REFERENCES local_turns(turn_ulid),
+    PRIMARY KEY (repo_id, commit_sha, turn_ulid)
+);
+
+CREATE TABLE sync_cursor (
+    repo_id  TEXT PRIMARY KEY,
+    last_seq INTEGER NOT NULL DEFAULT 0
+);`,
+
+    ruling: `# Phase 0 Compliance Ruling -> Storage Behavior Matrix
+
+1. Non-Record / Engineering Metadata (Privacy-led):
+   - S3: Standard lifecycle TTL (e.g. 365 days)
+   - ctx delete: Authorized for author/admin -> hard-deletes S3 object,
+     sets status='deleted', clears excerpts, appends tombstone to ctx_change_log
+   - Audit: Delete actor + timestamp logged
+
+2. Books & Records (Regulated Archive):
+   - S3: Object Lock (WORM) matching firm retention_class; no hard delete
+   - ctx delete: Blocked if legal_hold=true or within retention window;
+     soft-hides from agent runtime via status='superseded'
+   - Audit: Full read/write/delete audit stream routed to supervised archive`
+  };
+
+  let currentSchema = "pg";
+  const schemaCode = document.getElementById("schemaCode");
+  function renderSchema(key) {
+    currentSchema = key;
+    schemaCode.textContent = SCHEMAS[key];
+    document.querySelectorAll("#view-storage .subtabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.schema === key));
+  }
+  document.querySelectorAll("#view-storage .subtabs .tab-btn").forEach(b => b.addEventListener("click", () => renderSchema(b.dataset.schema)));
+  document.getElementById("copySchemaBtn").addEventListener("click", () => {
+    navigator.clipboard.writeText(SCHEMAS[currentSchema]);
+    const btn = document.getElementById("copySchemaBtn");
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = "Copy Snippet"; }, 1200);
+  });
+  renderSchema("pg");
+
+  // View 6: Interactive End-to-End Visual Diagrams (offline SVG/HTML)
+  const DIAGRAMS = {
+    dfd: `
+      <div class="zone-grid">
+        <div class="zone">
+          <div class="zone-title"><span>Zone 1: Author Laptop</span><span class="pill rose">Raw Stays Local</span></div>
+          <div class="node"><div class="node-title">Raw Session Artifacts</div><div class="node-sub">Full transcripts, tool outputs, terminal logs, tracked-file git snapshots, private sessions (<code>ctx private on</code>).</div></div>
+          <div class="node"><div class="node-title">Trust Boundary 1 (Pre-Upload Gate)</div><div class="node-sub">1. Opt-in repo + dev + non-private?<br/>2. Strip tool outputs &amp; raw snapshots<br/>3. Cap excerpts (500c / 800c)<br/>4. Stage-1 Redactor (regex + entropy + org denylist) &rarr; <strong>Blocks on hit</strong></div></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>Zone 2: Central Plane &amp; CI</span><span class="pill amber">Auth + Merged Gate</span></div>
+          <div class="node"><div class="node-title">Redacted ULID Bundle (<code>draft</code>)</div><div class="node-sub">Uploaded via <code>ctx-api</code> (A4) or Forge API (A3). Invisible to teammates until merged.</div></div>
+          <div class="node"><div class="node-title">Trust Boundary 2 (CI Merge Gate)</div><div class="node-sub">1. A0 PR &ldquo;Why&rdquo; surfaced for human review<br/>2. Per-line hash + <code>git blame -w -M</code> remap<br/>3. Stage-2 Secret/Canary scan &rarr; <code>quarantined</code> on hit or <code>merged</code> + <code>ctx_change_log</code> seq</div></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>Zone 3: Teammate Runtime</span><span class="pill green">&lt;20ms Offline</span></div>
+          <div class="node"><div class="node-title">Monotonic Sync &amp; Local Cache</div><div class="node-sub"><code>SyncSince(repo_id, last_seq)</code> pulls merged bundles, remaps, supersessions, and tombstones into <code>~/.ctx/ctx.db</code>.</div></div>
+          <div class="node"><div class="node-title">Trust Boundary 3 (Runtime Serve)</div><div class="node-sub">1. Re-anchor <code>line_hashes[]</code> vs disk file<br/>2. Suppress live <code>drift_ratio &gt; 0.7</code><br/>3. Escape delimiters &amp; tool syntax<br/>4. Auto-approve mode &rarr; <strong>Pointers only</strong></div></div>
+        </div>
+      </div>`,
+
+    states: `
+      <div class="zone-grid">
+        <div class="zone">
+          <div class="zone-title"><span>1. Capture &amp; Local</span><span class="pill blue">Private</span></div>
+          <div class="node"><div class="node-title"><code>SpoolEvent</code> &rarr; <code>LocalTurn</code></div><div class="node-sub">Hook writes JSONL (&lt;5ms); worker computes bounded diff, per-line <code>norm_hash[]</code>, and <code>commit_links</code>.</div></div>
+          <div class="node"><div class="node-title"><code>LocalOnly</code> &rarr; <code>LocalGC</code></div><div class="node-sub">Private sessions, opt-outs, or Stage-1 blocked turns never leave <code>~/.ctx</code>; pruned by 30d / 1GB LRU GC.</div></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>2. Central &amp; Merge</span><span class="pill amber">Gated</span></div>
+          <div class="node"><div class="node-title"><code>draft</code> &rarr; <code>quarantined</code></div><div class="node-sub">Uploaded redacted ULID bundle. Any Stage-2 CI scan hit moves to <code>quarantined</code> and alerts security.</div></div>
+          <div class="node"><div class="node-title"><code>draft</code> &rarr; <code>merged</code></div><div class="node-sub">CI remaps spans (<code>active</code> or <code>orphaned</code>), marks <code>merged</code>, appends monotonic <code>seq</code> to <code>ctx_change_log</code>.</div></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>3. Runtime, Promotion &amp; End of Life</span><span class="pill green">Governed</span></div>
+          <div class="node"><div class="node-title"><code>ReAnchored</code> &rarr; <code>ActiveServe</code> / <code>DriftSuppressed</code></div><div class="node-sub">Live disk hash match computes <code>drift_ratio</code>; &gt;0.7 suppressed unless <code>--all</code>.</div></div>
+          <div class="node"><div class="node-title"><code>PromotedADR</code> / <code>Superseded</code> / <code>Deleted</code></div><div class="node-sub"><code>ctx promote</code> &rarr; git ADR/OKF; <code>superseded_by</code> retires old records; <code>ctx delete</code> (if no <code>legal_hold</code>) emits <code>tombstone</code> purging teammate caches.</div></div>
+        </div>
+      </div>`,
+
+    capture: `
+      <table>
+        <thead><tr><th>Step</th><th>Action</th><th>Budget / Guard</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1</strong></td><td>Hook fires &rarr; start <strong>75ms</strong> context timer</td><td>Fail-open exit 0 on timeout/error</td></tr>
+          <tr><td><strong>2</strong></td><td>Detect harness dialect from stdin payload &rarr; normalize to 8 canonical kinds + per-file numeric <code>repo_id</code></td><td>&lt;2ms pure Go</td></tr>
+          <tr><td><strong>3</strong></td><td>Compute <code>body_hash</code> &rarr; skip if duplicate (handles Copilot + Claude dual-load)</td><td>Idempotent</td></tr>
+          <tr><td><strong>4</strong></td><td>If <code>turn_start</code> / <code>turn_end</code>: hash git-tracked modified files into private object store</td><td>Excludes <code>.gitignore</code> &amp; <code>.env</code>/<code>no_read</code></td></tr>
+          <tr><td><strong>5</strong></td><td>Atomic append to spool (POSIX <code>O_APPEND</code> / Windows <code>LockFileEx</code>)</td><td>&lt;5ms, zero SQLite lock</td></tr>
+          <tr><td><strong>6</strong></td><td>If synchronous read-push hook (Claude <code>PostToolUse(Read)</code>): local SQLite + re-anchor &rarr; escaped index</td><td>&lt;20ms total; else exit 0 immediately</td></tr>
+        </tbody>
+      </table>`,
+
+    remap: `
+      <table>
+        <thead><tr><th>Pass</th><th>CI Merge Remap Logic (Idempotent via UNIQUE Key)</th><th>Outcome</th></tr></thead>
+        <tbody>
+          <tr><td><strong>0. Lookup</strong></td><td>Fetch pre-merge commit list from forge API &rarr; query <code>ctx_commit_links</code> for draft bundles</td><td>Handles squash, rebase, merge, cherry-pick, revert</td></tr>
+          <tr><td><strong>1. Exact</strong></td><td>Match <code>line_hashes[]</code> exactly in target file or <code>git diff -M</code> renamed file</td><td>Write remapped span (<code>span_status = active</code>)</td></tr>
+          <tr><td><strong>2. Normalized</strong></td><td>Match whitespace/quote/comma-normalized <code>line_hashes[]</code> + 2-line context window</td><td>Tolerates formatters &amp; line rewraps</td></tr>
+          <tr><td><strong>3. Blame Fallback</strong></td><td>Run <code>git blame -w -M -C</code> to recover code moved across files</td><td>Write remapped span (<code>span_status = active</code>)</td></tr>
+          <tr><td><strong>4. Unmatched</strong></td><td>No pass matched target lines</td><td>Mark <code>span_status = orphaned</code> (never silently dropped)</td></tr>
+          <tr><td><strong>5. Gate &amp; Log</strong></td><td>Run Stage-2 secret + seeded-canary scan &rarr; flip <code>merged</code> or <code>quarantined</code> &rarr; append to <code>ctx_change_log</code></td><td>Verify/post A0 PR &ldquo;Why&rdquo; summary</td></tr>
+        </tbody>
+      </table>`,
+
+    serveflow: `
+      <table>
+        <thead><tr><th>Step</th><th>Teammate Runtime Serve Pipeline (&lt;20ms Offline)</th><th>Control</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1</strong></td><td>Query local SQLite for <code>(repo_id, file_path)</code> where <code>status = 'merged'</code></td><td>Zero network calls; server-enforced merged gate</td></tr>
+          <tr><td><strong>2</strong></td><td>Read file on disk (any <code>HEAD</code>, dirty worktree) &rarr; compute per-line <code>norm_hash[]</code></td><td>Works without matching stored <code>commit_sha</code></td></tr>
+          <tr><td><strong>3</strong></td><td>Project cached spans onto current disk lines; compute live <code>drift_ratio</code></td><td>Suppress if <code>drift_ratio &gt; 0.7</code> (unless <code>--all</code>)</td></tr>
+          <tr><td><strong>4</strong></td><td>Check harness permission mode: if auto-approve / autonomous &rarr; emit <strong>pointers only</strong></td><td>Zero untrusted prose in autonomous runs</td></tr>
+          <tr><td><strong>5</strong></td><td>Escape embedded delimiters &amp; strip tool-call XML/JSON; apply token cap (&lt;=600 / &lt;=1,500 tok)</td><td>Wrap in untrusted dated data boundary</td></tr>
+          <tr><td><strong>6</strong></td><td>Append counters (<code>injections</code>, <code>hits</code>, <code>bytes_injected</code>, <code>suppressions</code>) to <code>~/.ctx/metrics.jsonl</code></td><td>Directly measures &lt;=10% pilot token bar</td></tr>
+        </tbody>
+      </table>`
+  };
+  function renderDiag(key) {
+    document.getElementById("diagCanvas").innerHTML = DIAGRAMS[key];
+    document.querySelectorAll("#view-diagrams .subtabs .tab-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.diag === key);
+    });
+  }
+  document.querySelectorAll("#view-diagrams .subtabs .tab-btn").forEach(b => {
+    b.addEventListener("click", () => renderDiag(b.dataset.diag));
+  });
+  renderDiag("dfd");
+</script>
+</body>
+</html>
