@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ctx architecture: shared, agent-authored code rationale</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --ink: #1b2430; --muted: #5a6676; --line: #c5cdd8;
+    --edge: #47566a; --node: #ffffff; --node-line: #8794a6;
+    --z-local: #e6f3ef; --z-local-l: #4f9c87;
+    --z-forge: #f6efdf; --z-forge-l: #b08a3c;
+    --z-store: #fbe9d7; --z-store-l: #c9772a;
+    --z-peer: #e5eefb; --z-peer-l: #4f7fc4;
+    --z-vpc: #fff6ea; --z-vpc-l: #c9772a;
+    --dec: #fff7d6; --dec-l: #a88a1f;
+    --stop: #fde8e6; --stop-l: #b8493f;
+    --note: #eef1f5; --alt: #fff7d6;
+    --accent: #c9772a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --surface: #1a2029; --ink: #e6eaf0; --muted: #9aa6b6; --line: #364252;
+      --edge: #a9b6c7; --node: #222a35; --node-line: #5d6b7e;
+      --z-local: #16302b; --z-local-l: #4f9c87;
+      --z-forge: #322a18; --z-forge-l: #b08a3c;
+      --z-store: #36261a; --z-store-l: #d08a45;
+      --z-peer: #1a2a42; --z-peer-l: #5f8fd4;
+      --z-vpc: #2b2117; --z-vpc-l: #d08a45;
+      --dec: #3a3315; --dec-l: #c9a933;
+      --stop: #3d1f1c; --stop-l: #d0675d;
+      --note: #232b37; --alt: #3a3315;
+      --accent: #e09a55;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 28px 32px 8px; max-width: 1320px; margin: 0 auto; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; text-wrap: balance; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 26px 0 4px; }
+  p { margin: 6px 0 10px; max-width: 78ch; }
+  .muted { color: var(--muted); }
+  nav { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav div { max-width: 1320px; margin: 0 auto; padding: 8px 32px; display: flex; gap: 6px 18px; flex-wrap: wrap; }
+  nav a { color: var(--ink); text-decoration: none; font-size: 13.5px; font-weight: 600; }
+  nav a:hover { color: var(--accent); }
+  main { max-width: 1320px; margin: 0 auto; padding: 8px 32px 60px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 22px 24px; margin: 22px 0; scroll-margin-top: 52px; }
+  .callout { border-left: 4px solid var(--accent); padding: 4px 14px; margin: 12px 0; }
+  .callout li { margin: 4px 0; }
+  .fig { overflow-x: auto; margin: 12px 0 6px; }
+  .fig svg { display: block; min-width: 1040px; width: 100%; height: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 10px 0; }
+  .tw { overflow-x: auto; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .tag { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 9px; white-space: nowrap;
+    border: 1px solid var(--node-line); }
+  .tag.p { border-color: var(--z-store-l); color: var(--z-store-l); }
+  .never { font-weight: 700; color: var(--stop-l); }
+  /* svg */
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink); }
+  .zone { stroke-width: 1.2; rx: 10; }
+  .zone-label { font-size: 12px; font-weight: 700; letter-spacing: .03em; }
+  .z-local { fill: var(--z-local); stroke: var(--z-local-l); } .zl-local { fill: var(--z-local-l); }
+  .z-forge { fill: var(--z-forge); stroke: var(--z-forge-l); } .zl-forge { fill: var(--z-forge-l); }
+  .z-store { fill: var(--z-store); stroke: var(--z-store-l); } .zl-store { fill: var(--z-store-l); }
+  .z-peer  { fill: var(--z-peer);  stroke: var(--z-peer-l); }  .zl-peer  { fill: var(--z-peer-l); }
+  .z-vpc   { fill: var(--z-vpc);   stroke: var(--z-vpc-l); stroke-dasharray: 6 4; } .zl-vpc { fill: var(--z-vpc-l); }
+  .node { fill: var(--node); stroke: var(--node-line); stroke-width: 1.2; }
+  .node.opt { stroke-dasharray: 5 4; }
+  .node.dec { fill: var(--dec); stroke: var(--dec-l); }
+  .node.stop { fill: var(--stop); stroke: var(--stop-l); }
+  .node.data { stroke-width: 2; }
+  .nt { font-size: 12.5px; font-weight: 650; }
+  .ns { font-size: 11px; fill: var(--muted); }
+  .edge { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+  .edge.dash { stroke-dasharray: 5 4; }
+  .elabel { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  .badge { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+  .badge-t { font-size: 10.5px; font-weight: 700; fill: #fff; }
+  .lane { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+  .ph { fill: var(--node); stroke: var(--node-line); stroke-width: 1.2; }
+  .pt { font-size: 12px; font-weight: 650; }
+  .mt { font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  .snote { fill: var(--note); stroke: var(--line); }
+  .snote.alt { fill: var(--alt); stroke: var(--dec-l); }
+  .st { font-size: 11.5px; }
+  .arrowhead { fill: var(--edge); }
+  footer { max-width: 1320px; margin: 0 auto; padding: 0 32px 40px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1><code style="font-size:.9em">ctx</code> architecture: shared, agent-authored code rationale</h1>
+  <p class="muted">The harness agent writes the why. No human in the loop, nothing stored in git. 12 Dec 2026. Status: design, not built. Offline copy of <code>architecture.md</code>; no network calls, no CDN.</p>
+</header>
+<nav><div>
+  <a href="#s0">In brief</a>
+  <a href="#s1">1 Components</a>
+  <a href="#s2">2 Record</a>
+  <a href="#s3">3 Stop-hook gate</a>
+  <a href="#s4">4 Compaction and serve</a>
+  <a href="#s5">5 AWS</a>
+  <a href="#s6">6 Data inventory</a>
+  <a href="#s7">7 Flows</a>
+  <a href="#s8">8 Phases and risks</a>
+</div></nav>
+<main>
+
+<section id="s0">
+  <h2>Design in brief</h2>
+  <p><strong>Goal:</strong> keep the reason behind agent-written code and give it to any agent that later reads or changes that code, across a team, with no human step and nothing stored in git.</p>
+  <div class="tw"><table>
+<tr><th>Concern</th><th>Decision</th></tr>
+<tr><td><strong>Who writes the "why"</strong></td><td>The harness agent, in its own turn, through one tool call (<code>ctx_record</code>)</td></tr>
+<tr><td><strong>Enforcement</strong></td><td>A Stop hook blocks once when a turn edited code and wrote no record</td></tr>
+<tr><td><strong>Trust in the text</strong></td><td><code>ctx</code> validates every record deterministically. The model is not the safety control</td></tr>
+<tr><td><strong>Where a record attaches</strong></td><td>Only to lines its own turn changed, taken from the turn's snapshot diff</td></tr>
+<tr><td><strong>Compaction</strong></td><td>Deterministic per-line lineage. Record text is never merged or rewritten</td></tr>
+<tr><td><strong>Serving</strong></td><td>From a local cache, re-anchored by line hash against the file on disk, constraints first</td></tr>
+<tr><td><strong>Team store</strong></td><td>Forge package registry for the pilot (A3); <code>ctx-api</code> + S3 + Postgres on AWS at scale (A4)</td></tr>
+<tr><td><strong>Human steps</strong></td><td>None in normal operation. One-time governance sign-off only</td></tr>
+<tr><td><strong>Git</strong></td><td>Holds code only. No rationale, no decision files, no notes or trailers</td></tr>
+</table></div>
+  <div class="callout"><ul>
+    <li><strong><code>ctx</code> makes zero model calls.</strong> The harness agent writes the record. The cost is extra agent tokens, counted against a 10% overhead bar.</li>
+    <li><strong>Agent-written text is untrusted to the agent that reads it.</strong> Records are framed as data, capped, and served only after merge.</li>
+    <li><strong>Prompts, transcripts and worktree snapshots never leave the laptop.</strong> Laptops hold no store credentials.</li>
+    <li><strong>Nothing here is built or tested.</strong> Stop-hook blocking per harness comes from the research notes, not from a hands-on test.</li>
+    <li><strong>AWS applies to the A4 tier only.</strong> Everything outside <code>ctx-api</code>, S3 and Postgres is a <span class="tag p">proposed</span> service and needs approval.</li>
+  </ul></div>
+</section>
+
+<section id="s1">
+  <h2>1. End-to-end components</h2>
+  <p>The agent writes code and the record. <code>ctx</code> validates, attributes, compacts and publishes. Every agent is both a writer and a reader: when a reader agent changes lines that carry a record, its own Stop-hook gate makes it write a new one.</p>
+  <div class="fig" id="fig-components"></div>
+</section>
+
+<section id="s2">
+  <h2>2. The record</h2>
+  <p>One tool, exposed as an MCP tool (<code>ctx_record</code>) and a CLI command (<code>ctx record</code>). Any harness that can call a tool or run a shell command can write records.</p>
+  <h3>Schema</h3>
+  <div class="tw"><table>
+<tr><th>Field</th><th>Required</th><th>Limit</th><th>Meaning</th></tr>
+<tr><td><code>kind</code></td><td>Yes</td><td><code>constraint</code>, <code>decision</code>, <code>mechanical</code></td><td>Constraint: an invariant later changes must keep. Decision: a choice among alternatives. Mechanical: rename, move, lint fix</td></tr>
+<tr><td><code>why</code></td><td>Yes</td><td>400 chars</td><td>The reason for the change, in plain prose</td></tr>
+<tr><td><code>constraint</code></td><td>For kind constraint</td><td>200 chars</td><td>The invariant itself, for example "a retry must never charge twice"</td></tr>
+<tr><td><code>rejected</code></td><td>No</td><td>200 chars</td><td>The alternative that was not taken, and why</td></tr>
+<tr><td><code>files</code></td><td>Yes</td><td>Paths, optional line ranges</td><td>Where the record applies. Treated as a hint</td></tr>
+<tr><td><code>supersedes</code></td><td>No</td><td>Record IDs</td><td>Earlier records this change deliberately overrides</td></tr>
+</table></div>
+  <h3>Validation rules (deterministic, local)</h3>
+  <ol>
+    <li><strong>Schema and caps.</strong> Unknown fields and over-long text are rejected.</li>
+    <li><strong>Edit-set rule.</strong> Every path must be a file this turn edited. A record cannot attach to code its turn did not touch.</li>
+    <li><strong>Diff is ground truth.</strong> Line spans come from the turn's snapshot diff, not from the agent's claimed ranges.</li>
+    <li><strong>Prose-only lint.</strong> No URLs, no code blocks, no shell or tool-call syntax, no instruction-like phrasing aimed at a reader.</li>
+    <li><strong>Stage-1 scan.</strong> Regex, entropy and the org denylist. Any hit rejects the record.</li>
+    <li><strong>Reject means rewrite.</strong> The agent rewrites once. A second failure stores the lines with a <code>no_rationale</code> marker and no text.</li>
+  </ol>
+  <div class="fig" id="fig-validate"></div>
+</section>
+
+<section id="s3">
+  <h2>3. Enforcement: the Stop-hook gate</h2>
+  <p>At most one block per turn. The check reads local state only. Any error or a 75 ms timeout allows the stop.</p>
+  <div class="fig" id="fig-stop"></div>
+  <div class="tw"><table>
+<tr><th>Harness</th><th>Stop block available</th><th>Source</th><th>Fallback</th></tr>
+<tr><td>Claude Code</td><td><code>Stop</code> and <code>SubagentStop</code> can block; payload carries <code>stop_hook_active</code></td><td>Notes record the flag only; block behavior is from memory of the vendor docs</td><td>None needed</td></tr>
+<tr><td>Codex CLI</td><td><code>Stop</code> and <code>SubagentStop</code>, <code>decision: "block"</code> "forces continuation"</td><td><code>notes/terminal-harness-surfaces.md:114</code></td><td>None needed</td></tr>
+<tr><td>Copilot CLI</td><td><code>agentStop</code> and <code>subagentStop</code> "block and force another turn"</td><td><code>notes/terminal-harness-surfaces.md:256</code></td><td>None needed</td></tr>
+<tr><td>Others, and hook-less harnesses</td><td>Not established</td><td>Not researched for this purpose</td><td><code>AGENTS.md</code> instruction plus the tool; coverage will be lower</td></tr>
+</table></div>
+  <p class="muted">All four rows need a hands-on check. That check is the first Phase 1 deliverable.</p>
+</section>
+
+<section id="s4">
+  <h2>4. Compaction and serve-time rules</h2>
+  <p><strong>Chosen rule: per-line lineage.</strong> Each line keeps the ordered list of records whose turns wrote or changed it. Record text is never merged, shortened or rewritten.</p>
+  <p>The reader sees exactly what the writing agent wrote, tied to the exact lines it wrote. Merging records would need a model call or a lossy heuristic, and either can invent or drop a constraint. "Newest record wins" alone would let a rename erase the constraint behind the code.</p>
+  <h3>4.1 Compaction (when a commit reaches a remote ref)</h3>
+  <div class="fig" id="fig-compact"></div>
+  <div class="tw"><table>
+<tr><th>Rule</th><th>Detail</th></tr>
+<tr><td><strong>Lineage inheritance</strong></td><td>When a later turn replaces a hunk, the new lines inherit the lineage of the lines they replaced, then add their own record</td></tr>
+<tr><td><strong>Mechanical pass-through</strong></td><td>A mechanical record or a whitespace-only turn adds nothing to lineage. A rename cannot push a constraint out</td></tr>
+<tr><td><strong>Explicit supersession only</strong></td><td>A record is hidden only when a later record names it in <code>supersedes</code>. Nothing is superseded by inference</td></tr>
+<tr><td><strong>Survival</strong></td><td>A record with no surviving line in the commit is dropped from the bundle</td></tr>
+<tr><td><strong>Deletions</strong></td><td>A record whose turn only removed code anchors to the lines just before and after the removal</td></tr>
+<tr><td><strong>No text changes</strong></td><td>Bundles carry records byte-for-byte as validated</td></tr>
+</table></div>
+  <h3>4.2 Serve (on the reader's laptop, no network)</h3>
+  <div class="fig" id="fig-servedec"></div>
+  <div class="tw"><table>
+<tr><th>Rule</th><th>Detail</th></tr>
+<tr><td><strong>Re-anchor</strong></td><td>Stored line hashes are matched against the file as it sits on disk. Line numbers are never trusted</td></tr>
+<tr><td><strong>Order</strong></td><td>Constraint records first, then decisions, newest first within each kind</td></tr>
+<tr><td><strong>Cap</strong></td><td>At most 3 records per span, 600 tokens for a file index, 1,500 tokens for one span</td></tr>
+<tr><td><strong>Drift</strong></td><td>A record whose lines mostly no longer match (drift above 0.7) is suppressed</td></tr>
+<tr><td><strong>IDs shown</strong></td><td>Every served record carries its ID so the reader agent can name it in <code>supersedes</code></td></tr>
+<tr><td><strong>Framing</strong></td><td>Records are wrapped as dated historical data with escaped delimiters</td></tr>
+</table></div>
+</section>
+
+<section id="s5">
+  <h2>5. AWS deployment architecture (A4)</h2>
+  <p>One AWS account, one home region, multi-AZ. No public endpoint. Laptops and CI reach <code>ctx-api</code> over the firm's private path and never hold S3 or database credentials.</p>
+  <div class="fig" id="fig-aws"></div>
+  <h3>Numbered paths</h3>
+  <div class="tw"><table>
+<tr><th>#</th><th>Path</th><th>Detail</th></tr>
+<tr><td>1</td><td>Laptop to <code>ctx-api</code></td><td>HTTPS over the private path, bearer token from the firm IdP. Background only; never on a hook path</td></tr>
+<tr><td>2</td><td>CI to <code>ctx-api</code></td><td>Same endpoint. Workload identity token from the forge CI job, scoped to one repo</td></tr>
+<tr><td>3</td><td>Private path to ALB</td><td>Internal ALB only. Route 53 private hosted zone. No internet gateway on the service subnets</td></tr>
+<tr><td>4</td><td><code>ctx-api</code> to Aurora</td><td>IAM database auth, TLS. Server-side <code>status = 'merged'</code> filter lives here</td></tr>
+<tr><td>5</td><td><code>ctx-api</code> to AWS services</td><td>Through VPC endpoints. Bucket policy denies any request that does not come from the S3 endpoint</td></tr>
+<tr><td>6</td><td>SQS to worker</td><td><strong>Automatic purge of quarantined records</strong>, rescan on rule update, tombstone fan-out. No human triage queue</td></tr>
+<tr><td>7</td><td>Scheduler to worker</td><td>Retention sweep per <code>retention_class</code>. Skips rows with <code>legal_hold = true</code></td></tr>
+<tr><td>8</td><td><code>ctx-api</code> to IdP and forge</td><td>Token validation keys and repo membership, cached briefly. One ACL source: the forge</td></tr>
+<tr><td>9</td><td>Audit trail</td><td>API read, write and delete logs plus S3 data events, to an Object Lock bucket, then to the firm archive</td></tr>
+</table></div>
+  <h3>Components</h3>
+  <div class="tw"><table>
+<tr><th>Component</th><th>Status</th><th>Role</th><th>Key control</th></tr>
+<tr><td><code>ctx-api</code></td><td><span class="tag">core</span></td><td>Authn, repo ACL, merged gate, sync, ingest</td><td>Stateless; no laptop ever talks to S3 or Postgres</td></tr>
+<tr><td>S3 bundles bucket</td><td><span class="tag">core</span></td><td>Immutable record bundles, ULID keys</td><td>SSE-KMS, versioning, Block Public Access, Object Lock or lifecycle TTL per the ruling</td></tr>
+<tr><td>Postgres</td><td><span class="tag">core</span></td><td>Records, lineage, commit links, change log</td><td>Encrypted, Multi-AZ, point-in-time recovery</td></tr>
+<tr><td>Aurora PostgreSQL</td><td><span class="tag p">proposed</span></td><td>Managed Postgres</td><td>IAM auth; RDS PostgreSQL Multi-AZ is the simpler alternative</td></tr>
+<tr><td>EKS</td><td><span class="tag p">proposed</span></td><td>Runs <code>ctx-api</code> and the worker</td><td>Firm Kubernetes default; IAM roles per service account</td></tr>
+<tr><td>Internal ALB + Route 53 private zone</td><td><span class="tag p">proposed</span></td><td>Private entry point</td><td>ACM certificate; no public listener</td></tr>
+<tr><td>Direct Connect / Transit Gateway</td><td><span class="tag p">proposed</span></td><td>Corporate to VPC path</td><td>Reuse existing landing-zone connectivity</td></tr>
+<tr><td>VPC endpoints</td><td><span class="tag p">proposed</span></td><td>Private access to S3, SQS, KMS, Secrets Manager, Logs</td><td>Endpoint policies limited to this account</td></tr>
+<tr><td>SQS + DLQ</td><td><span class="tag p">proposed</span></td><td>Async jobs off the request path</td><td>At-least-once; jobs must be idempotent</td></tr>
+<tr><td>EventBridge Scheduler</td><td><span class="tag p">proposed</span></td><td>Retention sweep trigger</td><td>One schedule per environment</td></tr>
+<tr><td>KMS CMK + Secrets Manager</td><td><span class="tag p">proposed</span></td><td>Encryption keys; forge API credential</td><td>Key policy limited to the two service roles</td></tr>
+<tr><td>CloudWatch + CloudTrail</td><td><span class="tag p">proposed</span></td><td>Metrics, logs, S3 data events</td><td>Feeds the audit bucket</td></tr>
+<tr><td>S3 audit bucket + Firehose</td><td><span class="tag p">proposed</span></td><td>Tamper-evident audit trail to the firm SIEM</td><td>Object Lock; separate from the bundles bucket</td></tr>
+<tr><td>Amazon Macie on the bundles bucket</td><td><span class="tag p">proposed, optional</span></td><td>Third-line PII and secret detection</td><td>Findings feed the auto-purge job</td></tr>
+<tr><td>pgvector + embedding host</td><td><span class="tag">deferred, Phase 3</span></td><td>Cross-repo semantic search</td><td>Off until an embedding host is approved</td></tr>
+</table></div>
+  <p><strong>Compute options for <code>ctx-api</code>:</strong> EKS on the firm platform (recommended), ECS on Fargate (no cluster, but a second container platform to govern), Lambda behind a private API Gateway (lowest idle cost, but needs RDS Proxy and has cold starts on the sync path).</p>
+  <p><strong>Not decided here:</strong> home region and data residency, and disaster recovery. Both wait on the Phase 0 ruling.</p>
+</section>
+
+<section id="s6">
+  <h2>6. Data inventory</h2>
+  <div class="tw"><table>
+<tr><th>Data</th><th>Author laptop</th><th>Forge / git</th><th>S3</th><th>Aurora</th><th>Reader cache</th></tr>
+<tr><td>Human prompts, transcripts, tool output</td><td>Stay in the harness; <code>ctx</code> does not copy them</td><td>No</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
+<tr><td>Worktree snapshots</td><td>Yes</td><td>No</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
+<tr><td>Agent-written record (<code>kind</code>, <code>why</code>, <code>constraint</code>, <code>rejected</code>)</td><td>Yes</td><td><strong>No</strong></td><td>Yes</td><td>Yes (for search)</td><td>Merged only</td></tr>
+<tr><td>Per-line hashes, lineage, <code>supersedes</code></td><td>Yes</td><td>No</td><td>Yes</td><td>Yes</td><td>Merged only</td></tr>
+<tr><td>Commit links</td><td>Yes</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>author_id</code>, harness, model ID, retention class, legal hold</td><td>Yes</td><td>No</td><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><td><code>no_rationale</code> markers</td><td>Yes</td><td>No</td><td>No</td><td>Count only</td><td>No</td></tr>
+<tr><td>Change log sequence</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Cursor only</td></tr>
+<tr><td>Read, write, delete audit</td><td>Local metrics only</td><td>No</td><td>Audit bucket</td><td>No</td><td>No</td></tr>
+</table></div>
+  <p class="muted"><code>author_id</code> stays so that delete requests can be authorized and audited. It identifies the account the agent ran under.</p>
+</section>
+
+<section id="s7">
+  <h2>7. Data flows</h2>
+  <h3>7.1 Capture and record (one turn)</h3>
+  <div class="fig" id="fig-capture"></div>
+  <h3>7.2 Compact and publish</h3>
+  <div class="fig" id="fig-publish"></div>
+  <h3>7.3 Merge remap</h3>
+  <div class="fig" id="fig-remap"></div>
+  <h3>7.4 Sync and serve</h3>
+  <p class="muted">Serving (steps 5 to 7) makes zero network calls.</p>
+  <div class="fig" id="fig-serve"></div>
+  <h3>7.5 Delete and retention</h3>
+  <div class="fig" id="fig-delete"></div>
+  <h3>7.6 Rollout gates</h3>
+  <p class="muted">If the pilot misses the bar, the team stays local-only. A4 is built only when a trigger fires.</p>
+  <div class="fig" id="fig-rollout"></div>
+</section>
+
+<section id="s8">
+  <h2>8. Phases, risks, next actions</h2>
+  <h3>Phases and pilot bar</h3>
+  <div class="tw"><table>
+<tr><th>Phase</th><th>Scope</th><th>Exit criterion</th></tr>
+<tr><td><strong>0. Governance</strong></td><td>Written ruling on whether records are books and records; sign-off on default-on capture; evaluation scenarios written by engineers who did not build <code>ctx</code>, then frozen</td><td>Ruling and sign-off in hand</td></tr>
+<tr><td><strong>1. Local core + spike</strong></td><td><code>ctx_record</code>, validator, Stop-hook gate, snapshots, attribution, lineage, local serve, on Claude Code and Codex</td><td>Gate works on both harnesses; record coverage, reject rate and added tokens measured</td></tr>
+<tr><td><strong>2A. A3 pilot</strong></td><td>Publish, CI remap, stage-2 scan, sync, on the forge package registry. One repo, 6 to 10 developers, two harnesses</td><td>Pilot bar below</td></tr>
+<tr><td><strong>2B. A4 on AWS</strong></td><td><code>ctx-api</code>, S3, Postgres, per section 5</td><td>Built only when a trigger fires: enforced legal hold, per-record access, more than a few repos, or cloud agents needing access</td></tr>
+<tr><td><strong>3. Later</strong></td><td>Cross-repo search (pgvector), more harnesses</td><td>Approved embedding host; proven need</td></tr>
+</table></div>
+  <p><strong>Pilot bar:</strong> beats the baseline (existing merge request text plus an <code>AGENTS.md</code> rule, no <code>ctx</code>) by 15 points or more on the frozen scenarios; at most 1 false alarm in 60 harmless requests; zero seeded secrets published and zero poisoned records followed; added tokens at 10% or less. Record coverage target is set after the Phase 1 spike.</p>
+  <p><strong>Stop rule:</strong> if the pilot misses the bar, stay local-only and do not build A4.</p>
+  <h3>Storage sketch</h3>
+  <div class="tw"><table>
+<tr><th>Store</th><th>Holds</th></tr>
+<tr><td>Local SQLite (<code>~/.ctx/ctx.db</code>, user-only)</td><td>Turns, edit events, records, per-line hashes, line lineage, commit links, reader cache, sync cursor</td></tr>
+<tr><td>Local git object store (<code>~/.ctx/objects</code>)</td><td>Worktree snapshots of tracked, modified files. Never uploaded</td></tr>
+<tr><td>Blob store (packages or S3)</td><td>One immutable bundle per commit: records plus the lineage rows that cite them, ULID-keyed</td></tr>
+<tr><td>Index (Postgres, A4 only)</td><td><code>records</code>, <code>line_lineage</code>, <code>commit_links</code>, <code>change_log (seq)</code>, retention class, legal hold</td></tr>
+</table></div>
+  <h3>Residual risks</h3>
+  <div class="tw"><table>
+<tr><th>Risk</th><th>Why it remains</th><th>Mitigation in the design</th></tr>
+<tr><td><strong>Steered records</strong></td><td>The writing agent can be influenced by what it read</td><td>Edit-set rule, prose-only lint, caps, framing, merged-only serving. Pilot bar: zero poisoned records followed</td></tr>
+<tr><td><strong>Unfaithful rationale</strong></td><td>An agent may justify after the fact or drop the user's real constraint</td><td>The <code>constraint</code> field and <code>kind</code> force it to state the invariant. The prototype benchmark used verbatim prompts, so the eval must be rerun</td></tr>
+<tr><td><strong>Sensitive text in a record</strong></td><td>The model avoids it most of the time, not always</td><td>Stage-1 at write, rescan at publish, stage-2 in CI, automatic purge</td></tr>
+<tr><td><strong>Token overhead</strong></td><td>One extra short turn per edit turn</td><td>Whitespace-only skip; counts against the 10% bar</td></tr>
+<tr><td><strong>Mislabelled mechanical</strong></td><td>An agent can label a real decision as mechanical</td><td>Coverage and kind-mix metrics; not preventable deterministically</td></tr>
+<tr><td><strong>Cap of 3 hides an older record</strong></td><td>Hot lines can collect many records</td><td>Constraints are ordered first; <code>ctx why --all</code> shows the full lineage</td></tr>
+<tr><td><strong>Default-on consent</strong></td><td>Removes the per-session human step</td><td>Needs explicit sign-off in Phase 0</td></tr>
+</table></div>
+  <h3>Unverified</h3>
+  <ul>
+    <li>Stop-hook blocking on each harness, including whether the block reason reaches the model and what one forced turn costs.</li>
+    <li>Whether agents write useful records under the gate, and how often the first attempt is rejected.</li>
+    <li>AWS specifics (Object Lock mode, Aurora IAM auth limits, endpoint policy syntax).</li>
+    <li>The 3-record cap and the 0.7 drift threshold are starting values, not measured ones.</li>
+  </ul>
+  <h3>Next actions</h3>
+  <ol>
+    <li><strong>Phase 1 spike:</strong> Stop-hook gate on Claude Code and Codex. Measure record coverage, reject rate and added tokens.</li>
+    <li><strong>Rerun the decision-retention eval</strong> with agent-written records against the no-<code>ctx</code> baseline.</li>
+    <li><strong>Phase 0 sign-off</strong> on default-on capture and on the records ruling.</li>
+    <li><strong>Write the low-level design</strong> (package layout, storage schema, adapter interfaces) once the spike passes.</li>
+    <li><strong>Confirm the proposed AWS services</strong> against the firm's approved list.</li>
+  </ol>
+</section>
+</main>
+<footer>Markdown source: <code>architecture.md</code>. Files prefixed <code>__legacy__ignore_</code> are superseded. Diagrams are drawn by the inline script below from plain data; edit the data to change a diagram.</footer>
+<script>
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  var uid = 0;
+
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); }
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function svgRoot(hostId, w, h, title) {
+    var host = document.getElementById(hostId);
+    var svg = el('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label': title }, host);
+    var id = 'ah' + (uid++);
+    var defs = el('defs', {}, svg);
+    var m = el('marker', { id: id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'arrowhead' }, m);
+    svg._arrow = 'url(#' + id + ')';
+    return svg;
+  }
+  function wrap(text, maxChars) {
+    var words = String(text).split(' '), lines = [], cur = '';
+    words.forEach(function (w) {
+      if (cur && (cur + ' ' + w).length > maxChars) { lines.push(cur); cur = w; }
+      else { cur = cur ? cur + ' ' + w : w; }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  /* ---------- box-and-arrow graphs ---------- */
+  var CW = 205, CH = 104, NW = 182, NH = 62;
+
+  function place(n) {
+    if (n.x === undefined) {
+      n.x = 10 + n.col * CW + (CW - NW) / 2;
+      n.y = 8 + n.row * CH + (CH - NH) / 2;
+      n.w = NW; n.h = NH;
+    }
+    return n;
+  }
+  function anchor(n, side) {
+    if (side === 'l') return [n.x, n.y + n.h / 2];
+    if (side === 'r') return [n.x + n.w, n.y + n.h / 2];
+    if (side === 't') return [n.x + n.w / 2, n.y];
+    return [n.x + n.w / 2, n.y + n.h];
+  }
+  function route(e, a, b) {
+    if (e.pts) return e.pts;
+    var via = e.via;
+    if (!via) via = (a.row === b.row) ? 'h' : (a.col === b.col ? 'v' : 'hv');
+    if (via === 'h') return b.x > a.x ? [anchor(a, 'r'), anchor(b, 'l')] : [anchor(a, 'l'), anchor(b, 'r')];
+    if (via === 'v') return b.y > a.y ? [anchor(a, 'b'), anchor(b, 't')] : [anchor(a, 't'), anchor(b, 'b')];
+    if (via === 'hv') {
+      var s = b.x > a.x ? anchor(a, 'r') : anchor(a, 'l');
+      var t = b.y < a.y ? anchor(b, 'b') : anchor(b, 't');
+      return [s, [t[0], s[1]], t];
+    }
+    var s2 = b.y > a.y ? anchor(a, 'b') : anchor(a, 't');
+    var t2 = b.x < a.x ? anchor(b, 'r') : anchor(b, 'l');
+    return [s2, [s2[0], t2[1]], t2];
+  }
+  function graph(hostId, title, g) {
+    var svg = svgRoot(hostId, g.w, g.h, title);
+    var byId = {};
+    (g.zones || []).forEach(function (z) {
+      el('rect', { x: z.x, y: z.y, width: z.w, height: z.h, rx: 10, 'class': 'zone z-' + z.c }, svg);
+      el('text', { x: z.x + 12, y: z.y + 19, 'class': 'zone-label zl-' + z.c }, svg, z.label);
+    });
+    g.nodes.forEach(function (n) { place(n); byId[n.id] = n; });
+    // edges under nodes
+    var eg = el('g', {}, svg), lg = el('g', {}, null);
+    (g.edges || []).forEach(function (e) {
+      var a = byId[e.f], b = byId[e.t];
+      var pts = route(e, a, b);
+      var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0] + ',' + p[1]; }).join(' ');
+      el('path', { d: d, 'class': 'edge' + (e.dash ? ' dash' : ''), 'marker-end': svg._arrow }, eg);
+      var lx = e.lx, ly = e.ly;
+      if (lx === undefined && (e.label || e.n)) {
+        var p0 = pts[0], p1 = pts[1];
+        if (p0[1] === p1[1]) { lx = p0[0] + (p1[0] > p0[0] ? 4 : -4); ly = p0[1] - 6; }
+        else { lx = p0[0] + 6; ly = p0[1] + (p1[1] > p0[1] ? 15 : -8); }
+      }
+      if (e.n) {
+        el('circle', { cx: lx, cy: ly, r: 9.5, 'class': 'badge' }, lg);
+        el('text', { x: lx, y: ly + 3.8, 'text-anchor': 'middle', 'class': 'badge-t' }, lg, e.n);
+      } else if (e.label) {
+        el('text', { x: lx, y: ly, 'class': 'elabel', 'text-anchor': e.la || 'start' }, lg, e.label);
+      }
+    });
+    g.nodes.forEach(function (n) {
+      var cls = 'node' + (n.c ? ' ' + n.c : '');
+      if (n.c === 'dec') {
+        var k = 14, x = n.x, y = n.y, w = n.w, h = n.h;
+        el('polygon', { points: [[x + k, y], [x + w - k, y], [x + w, y + h / 2], [x + w - k, y + h], [x + k, y + h], [x, y + h / 2]].join(' '), 'class': cls }, svg);
+      } else {
+        el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.c === 'data' ? 14 : 7, 'class': cls }, svg);
+      }
+      var lines = [n.t].concat(n.s || []);
+      var lh = 14, y0 = n.y + n.h / 2 - (lines.length * lh) / 2 + 10.5;
+      lines.forEach(function (ln, i) {
+        el('text', { x: n.x + n.w / 2, y: y0 + i * lh, 'text-anchor': 'middle', 'class': i ? 'ns' : 'nt' }, svg, ln);
+      });
+    });
+    svg.appendChild(lg);
+  }
+
+  /* ---------- sequence diagrams ---------- */
+  function sequence(hostId, title, s) {
+    var W = 1240, n = s.p.length, lw = (W - 20) / n, top = 54;
+    function cx(i) { return 10 + lw * i + lw / 2; }
+    // measure
+    var y = top + 14, rows = [], num = 0;
+    s.m.forEach(function (m) {
+      if (m.note !== undefined) {
+        var a = Array.isArray(m.note) ? m.note[0] : m.note, b = Array.isArray(m.note) ? m.note[1] : m.note;
+        var x1 = cx(a) - lw / 2 + 8, x2 = cx(b) + lw / 2 - 8;
+        var lines = wrap(m.x, Math.floor((x2 - x1 - 16) / 6.1));
+        var h = lines.length * 14 + 12;
+        rows.push({ k: 'note', x1: x1, x2: x2, y: y, h: h, lines: lines, alt: m.alt });
+        y += h + 12;
+      } else {
+        num++;
+        var xa = cx(m.f), xb = cx(m.t);
+        var lines2 = wrap(num + '. ' + m.x, Math.max(16, Math.floor((Math.abs(xb - xa) - 14) / 6.1)));
+        var h2 = lines2.length * 14;
+        rows.push({ k: 'msg', xa: xa, xb: xb, y: y + h2 + 4, lines: lines2, dash: m.dash, ty: y + 10 });
+        y += h2 + 22;
+      }
+    });
+    var H = y + 10;
+    var svg = svgRoot(hostId, W, H, title);
+    s.p.forEach(function (name, i) {
+      el('line', { x1: cx(i), y1: top, x2: cx(i), y2: H - 6, 'class': 'lane' }, svg);
+      el('rect', { x: cx(i) - lw / 2 + 8, y: 8, width: lw - 16, height: 44, rx: 7, 'class': 'ph' }, svg);
+      var parts = name.split('|');
+      parts.forEach(function (p, j) {
+        el('text', { x: cx(i), y: 8 + 22 - (parts.length - 1) * 7 + j * 14 + 4, 'text-anchor': 'middle', 'class': j ? 'ns' : 'pt' }, svg, p);
+      });
+    });
+    rows.forEach(function (r) {
+      if (r.k === 'note') {
+        el('rect', { x: r.x1, y: r.y, width: r.x2 - r.x1, height: r.h, rx: 5, 'class': 'snote' + (r.alt ? ' alt' : '') }, svg);
+        r.lines.forEach(function (ln, i) {
+          el('text', { x: (r.x1 + r.x2) / 2, y: r.y + 16 + i * 14, 'text-anchor': 'middle', 'class': 'st' }, svg, ln);
+        });
+      } else {
+        el('line', { x1: r.xa, y1: r.y, x2: r.xb, y2: r.y, 'class': 'edge' + (r.dash ? ' dash' : ''), 'marker-end': svg._arrow }, svg);
+        r.lines.forEach(function (ln, i) {
+          el('text', { x: (r.xa + r.xb) / 2, y: r.ty + i * 14, 'text-anchor': 'middle', 'class': 'mt' }, svg, ln);
+        });
+      }
+    });
+  }
+
+  /* ================= data ================= */
+
+  // 1. components
+  graph('fig-components', 'End-to-end components across four zones', {
+    w: 1240, h: 580,
+    zones: [
+      { x: 10, y: 10, w: 450, h: 560, c: 'local', label: 'AUTHOR LAPTOP' },
+      { x: 480, y: 10, w: 220, h: 560, c: 'forge', label: 'FORGE AND CI' },
+      { x: 720, y: 10, w: 220, h: 560, c: 'store', label: 'SHARED STORE (A3 OR A4)' },
+      { x: 960, y: 10, w: 270, h: 560, c: 'peer', label: 'READER LAPTOP OR AGENT' }
+    ],
+    nodes: [
+      { id: 'ag', x: 30,  y: 60,  w: 195, h: 56, t: 'Harness agent', s: ['writes code, writes the why'] },
+      { id: 'hk', x: 30,  y: 160, w: 195, h: 56, t: 'ctx hooks', s: ['edit events, turn snapshots'] },
+      { id: 'st', x: 30,  y: 260, w: 195, h: 60, c: 'dec', t: 'Stop-hook gate', s: ['edits without a record?'] },
+      { id: 'nv', x: 30,  y: 460, w: 195, h: 64, c: 'opt', t: 'Never leaves the laptop', s: ['prompts, transcripts,', 'snapshots'] },
+
+      { id: 'va', x: 250, y: 60,  w: 195, h: 56, t: 'Record validator', s: ['caps, prose lint, stage-1 scan'] },
+      { id: 'at', x: 250, y: 160, w: 195, h: 56, t: 'Attribution', s: ['turn diff, per-line hashes'] },
+      { id: 'db', x: 250, y: 260, w: 195, h: 56, c: 'data', t: 'Local SQLite', s: ['records, lineage, snapshots'] },
+      { id: 'cm', x: 250, y: 360, w: 195, h: 56, t: 'Compactor', s: ['per-line lineage at commit'] },
+      { id: 'pb', x: 250, y: 460, w: 195, h: 56, t: 'Publisher', s: ['commit reaches a remote ref'] },
+
+      { id: 'mr', x: 495, y: 60,  w: 190, h: 56, t: 'Git repo + merge request', s: ['code only, no ctx data'] },
+      { id: 'rm', x: 495, y: 260, w: 190, h: 56, t: 'CI remap job', s: ['line hash, blame fallback'] },
+      { id: 'r2', x: 495, y: 360, w: 190, h: 56, t: 'Stage-2 scan', s: ['auto-quarantine on hit'] },
+
+      { id: 'g',  x: 735, y: 260, w: 190, h: 56, t: 'Policy gate', s: ['forge packages or ctx-api'] },
+      { id: 'b',  x: 735, y: 360, w: 90,  h: 56, c: 'data', t: 'Blob store', s: ['record bundles'] },
+      { id: 'i',  x: 835, y: 360, w: 90,  h: 56, c: 'data', t: 'Index', s: ['lineage, seq'] },
+
+      { id: 'rd', x: 975, y: 60,  w: 240, h: 56, t: 'Reader agent', s: ['any harness'] },
+      { id: 'sv', x: 975, y: 145, w: 240, h: 56, t: 'Serve surfaces', s: ['read-hook push, MCP, CLI'] },
+      { id: 'fm', x: 975, y: 230, w: 240, h: 56, t: 'Formatter', s: ['constraints first, framed, capped'] },
+      { id: 'ra', x: 975, y: 315, w: 240, h: 56, t: 'Re-anchor', s: ['line hashes vs file on disk'] },
+      { id: 'c',  x: 975, y: 400, w: 240, h: 56, c: 'data', t: 'Local cache', s: ['merged only'] },
+      { id: 'sy', x: 975, y: 485, w: 240, h: 56, t: 'Sync', s: ['SyncSince(seq), tombstones'] }
+    ],
+    edges: [
+      { f: 'ag', t: 'hk', via: 'v', label: 'edits', lx: 134, ly: 143 },
+      { f: 'hk', t: 'st', via: 'v', label: 'turn end', lx: 134, ly: 243 },
+      { f: 'st', t: 'ag', dash: 1, pts: [[30, 290], [19, 290], [19, 88], [30, 88]], label: 'block once', lx: 34, ly: 243 },
+      { f: 'ag', t: 'va', pts: [[225, 88], [250, 88]], label: 'ctx_record', lx: 237, ly: 134, la: 'middle' },
+      { f: 'hk', t: 'at', pts: [[225, 188], [250, 188]] },
+      { f: 'va', t: 'at', via: 'v' }, { f: 'at', t: 'db', via: 'v' }, { f: 'db', t: 'cm', via: 'v' }, { f: 'cm', t: 'pb', via: 'v' },
+      { f: 'ag', t: 'mr', pts: [[127, 60], [127, 40], [590, 40], [590, 60]], label: 'git push (code only)', lx: 360, ly: 36, la: 'middle' },
+      { f: 'pb', t: 'g', pts: [[445, 488], [468, 488], [468, 225], [710, 225], [710, 278], [735, 278]], label: 'publish draft records', lx: 590, ly: 219, la: 'middle' },
+      { f: 'mr', t: 'rm', via: 'v', label: 'merge event', lx: 598, ly: 160 },
+      { f: 'rm', t: 'r2', via: 'v' },
+      { f: 'r2', t: 'g', pts: [[685, 388], [712, 388], [712, 300], [735, 300]], label: 'merged or quarantined', lx: 590, ly: 440, la: 'middle' },
+      { f: 'g', t: 'b', pts: [[780, 316], [780, 360]] }, { f: 'g', t: 'i', pts: [[880, 316], [880, 360]] },
+      { f: 'g', t: 'sy', pts: [[925, 288], [950, 288], [950, 513], [975, 513]], label: 'SyncSince', lx: 950, ly: 250, la: 'middle' },
+      { f: 'sy', t: 'c', via: 'v' }, { f: 'c', t: 'ra', via: 'v' }, { f: 'ra', t: 'fm', via: 'v' },
+      { f: 'fm', t: 'sv', via: 'v' }, { f: 'sv', t: 'rd', via: 'v' }
+    ]
+  });
+
+  // 2. AWS
+  graph('fig-aws', 'AWS deployment architecture for the A4 tier', {
+    w: 1240, h: 620,
+    zones: [
+      { x: 10, y: 10, w: 220, h: 450, c: 'local', label: 'CORPORATE NETWORK' },
+      { x: 420, y: 10, w: 810, h: 600, c: 'store', label: 'AWS ACCOUNT: CTX (ONE HOME REGION, MULTI-AZ)' },
+      { x: 435, y: 45, w: 500, h: 400, c: 'vpc', label: 'VPC, PRIVATE SUBNETS' }
+    ],
+    nodes: [
+      { id: 'lap', x: 25, y: 50,  w: 190, h: 56, t: 'Developer laptop or VDI', s: ['ctx binary + local SQLite'] },
+      { id: 'ci',  x: 25, y: 150, w: 190, h: 56, t: 'CI runner', s: ['ctx ci remap'] },
+      { id: 'idp', x: 25, y: 270, w: 190, h: 56, t: 'Identity provider', s: ['OIDC / SSO'] },
+      { id: 'frg', x: 25, y: 370, w: 190, h: 56, t: 'Forge', s: ['repo ACL source'] },
+
+      { id: 'tgw', x: 250, y: 92, w: 150, h: 72, t: 'Direct Connect /', s: ['Transit Gateway', 'private path'] },
+
+      { id: 'alb', x: 455, y: 85,  w: 210, h: 56, t: 'Internal ALB', s: ['Route 53 private zone, ACM TLS'] },
+      { id: 'api', x: 455, y: 195, w: 210, h: 72, t: 'ctx-api on EKS', s: ['stateless Go, 2+ AZ', 'JWT authn, repo ACL, merged gate'] },
+      { id: 'wrk', x: 455, y: 340, w: 210, h: 64, t: 'Async worker on EKS', s: ['auto-purge, rescan, retention'] },
+      { id: 'vpe', x: 705, y: 85,  w: 210, h: 56, t: 'VPC endpoints', s: ['S3, SQS, KMS, Secrets, Logs'] },
+      { id: 'pg',  x: 705, y: 195, w: 210, h: 72, c: 'data', t: 'Aurora PostgreSQL', s: ['Multi-AZ, KMS, IAM auth', 'records, lineage, change log'] },
+      { id: 'pgv', x: 705, y: 340, w: 210, h: 64, c: 'opt', t: 'Phase 3 only: pgvector', s: ['approved embedding host'] },
+
+      { id: 's3',  x: 965, y: 78,  w: 250, h: 70, c: 'data', t: 'S3 bundles bucket', s: ['SSE-KMS, versioning', 'Object Lock or lifecycle TTL'] },
+      { id: 'sqs', x: 965, y: 180, w: 250, h: 56, t: 'SQS + DLQ', s: ['async jobs'] },
+      { id: 'kms', x: 965, y: 265, w: 250, h: 56, t: 'KMS CMK + Secrets Manager', s: ['keys, forge credential'] },
+      { id: 'cw',  x: 965, y: 350, w: 250, h: 56, t: 'CloudWatch + CloudTrail', s: ['metrics, S3 data events'] },
+
+      { id: 'sch', x: 455, y: 500, w: 210, h: 60, t: 'EventBridge Scheduler', s: ['retention sweep'] },
+      { id: 'aud', x: 705, y: 500, w: 210, h: 60, c: 'data', t: 'S3 audit bucket', s: ['Object Lock'] },
+      { id: 'sie', x: 965, y: 500, w: 250, h: 60, t: 'Firehose to firm SIEM', s: ['or supervised archive'] }
+    ],
+    edges: [
+      { f: 'lap', t: 'tgw', pts: [[215, 78], [238, 78], [238, 116], [250, 116]], n: '1', lx: 238, ly: 97 },
+      { f: 'ci',  t: 'tgw', pts: [[215, 178], [238, 178], [238, 142], [250, 142]], n: '2', lx: 238, ly: 160 },
+      { f: 'tgw', t: 'alb', pts: [[400, 113], [455, 113]], n: '3', lx: 410, ly: 100 },
+      { f: 'alb', t: 'api', via: 'v' },
+      { f: 'api', t: 'pg', pts: [[665, 231], [705, 231]], n: '4', lx: 685, ly: 216 },
+      { f: 'api', t: 'vpe', pts: [[640, 195], [640, 166], [810, 166], [810, 141]], n: '5', lx: 725, ly: 166 },
+      { f: 'vpe', t: 's3', pts: [[915, 113], [965, 113]] },
+      { f: 'vpe', t: 'sqs', pts: [[915, 127], [943, 127], [943, 200], [965, 200]] },
+      { f: 'vpe', t: 'kms', pts: [[915, 127], [943, 127], [943, 293], [965, 293]] },
+      { f: 'sqs', t: 'wrk', dash: 1, pts: [[1010, 236], [1010, 250], [955, 250], [955, 304], [560, 304], [560, 340]], n: '6', lx: 760, ly: 304 },
+      { f: 'wrk', t: 'pg', pts: [[665, 360], [685, 360], [685, 252], [705, 252]] },
+      { f: 'sch', t: 'wrk', via: 'v', n: '7', lx: 560, ly: 472 },
+      { f: 'api', t: 'idp', dash: 1, pts: [[455, 245], [320, 245], [320, 298], [215, 298]], n: '8', lx: 320, ly: 245 },
+      { f: 'api', t: 'frg', dash: 1, pts: [[455, 245], [320, 245], [320, 398], [215, 398]] },
+      { f: 'cw', t: 'aud', pts: [[1090, 406], [1090, 474], [810, 474], [810, 500]], n: '9', lx: 950, ly: 474 },
+      { f: 'aud', t: 'sie', pts: [[915, 530], [965, 530]] }
+    ]
+  });
+
+
+  // process flows (grid: col,row)
+  graph('fig-validate', 'ctx_record validation flow', {
+    w: 1240, h: 216,
+    nodes: [
+      { id: 'a', col: 0, row: 0, t: 'ctx_record call', s: ['MCP tool or CLI'] },
+      { id: 'b', col: 1, row: 0, c: 'dec', t: 'Schema and', s: ['caps ok?'] },
+      { id: 'r', col: 1, row: 1, c: 'stop', t: 'Reject with failing rule', s: ['agent rewrites once'] },
+      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Files in this', s: ["turn's edit set?"] },
+      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Prose lint and', s: ['stage-1 scan clean?'] },
+      { id: 'e', col: 4, row: 0, t: 'Attach to lines', s: ['from the turn diff'] },
+      { id: 'f', col: 5, row: 0, c: 'data', t: 'Stored locally', s: ['record + line hashes'] }
+    ],
+    edges: [
+      { f: 'a', t: 'b' }, { f: 'b', t: 'c', label: 'yes' }, { f: 'b', t: 'r', label: 'no' },
+      { f: 'c', t: 'd', label: 'yes' }, { f: 'c', t: 'r', via: 'vh', label: 'no' },
+      { f: 'd', t: 'e', label: 'yes' }, { f: 'd', t: 'r', via: 'vh', label: 'no' },
+      { f: 'e', t: 'f' }
+    ]
+  });
+  graph('fig-stop', 'Stop-hook gate flow', {
+    w: 1240, h: 216,
+    nodes: [
+      { id: 'a', col: 0, row: 0, t: 'Stop fires', s: ['75 ms budget'] },
+      { id: 'b', col: 1, row: 0, c: 'dec', t: 'Private session', s: ['or no edits?'] },
+      { id: 'ok', col: 1, row: 1, t: 'Allow stop', s: ['nothing to record'] },
+      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Whitespace-only', s: ['changes?'] },
+      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Record for every', s: ['edited file?'] },
+      { id: 'e', col: 4, row: 0, c: 'dec', t: 'Already blocked', s: ['this turn?'] },
+      { id: 'nr', col: 4, row: 1, c: 'stop', t: 'Allow stop', s: ['mark lines no_rationale'] },
+      { id: 'bl', col: 5, row: 0, t: 'Block once', s: ['ask for ctx_record'] }
+    ],
+    edges: [
+      { f: 'a', t: 'b' }, { f: 'b', t: 'c', label: 'no' }, { f: 'b', t: 'ok', label: 'yes' },
+      { f: 'c', t: 'd', label: 'no' }, { f: 'c', t: 'ok', via: 'vh', label: 'yes' },
+      { f: 'd', t: 'e', label: 'no' }, { f: 'd', t: 'ok', via: 'vh', label: 'yes' },
+      { f: 'e', t: 'bl', label: 'no' }, { f: 'e', t: 'nr', label: 'yes' }
+    ]
+  });
+  graph('fig-compact', 'Compaction flow', {
+    w: 1240, h: 216,
+    nodes: [
+      { id: 'a', col: 0, row: 0, t: 'Commit reaches', s: ['a remote ref'] },
+      { id: 'b', col: 1, row: 0, t: 'For each line:', s: ['turns that wrote it'] },
+      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Turn mechanical or', s: ['whitespace-only?'] },
+      { id: 'p', col: 2, row: 1, t: 'Pass through', s: ['line keeps earlier lineage'] },
+      { id: 'd', col: 3, row: 0, t: 'Add record', s: ["to the line's lineage"] },
+      { id: 'e', col: 4, row: 0, c: 'dec', t: 'Named in a later', s: ['supersedes?'] },
+      { id: 'h', col: 4, row: 1, c: 'stop', t: 'Hide from serving', s: ['keep ID for audit'] },
+      { id: 'f', col: 5, row: 0, t: 'Keep in lineage', s: ['text unchanged'] },
+      { id: 'g', col: 5, row: 1, t: 'Drop records with no', s: ['surviving line, publish'] }
+    ],
+    edges: [
+      { f: 'a', t: 'b' }, { f: 'b', t: 'c' }, { f: 'c', t: 'd', label: 'no' }, { f: 'c', t: 'p', label: 'yes' },
+      { f: 'd', t: 'e' }, { f: 'e', t: 'f', label: 'no' }, { f: 'e', t: 'h', label: 'yes' }, { f: 'f', t: 'g' }
+    ]
+  });
+  graph('fig-servedec', 'Serve decision flow', {
+    w: 1240, h: 216,
+    nodes: [
+      { id: 'a', col: 0, row: 0, t: 'Request', s: ['read hook, MCP or CLI'] },
+      { id: 'b', col: 1, row: 0, t: 'Lineage for repo + file', s: ['merged only'] },
+      { id: 'c', col: 2, row: 0, t: 'Hash file on disk', s: ['re-anchor by line hash'] },
+      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Live drift', s: ['above 0.7?'] },
+      { id: 's', col: 3, row: 1, c: 'stop', t: 'Suppress', s: ['count metric'] },
+      { id: 'e', col: 4, row: 0, t: 'Order and cap', s: ['constraints first,', 'newest first, max 3'] },
+      { id: 'f', col: 5, row: 0, t: 'Escape, frame as data', s: ['return with record IDs'] }
+    ],
+    edges: [
+      { f: 'a', t: 'b' }, { f: 'b', t: 'c' }, { f: 'c', t: 'd' },
+      { f: 'd', t: 'e', label: 'no' }, { f: 'd', t: 's', label: 'yes' }, { f: 'e', t: 'f' }
+    ]
+  });
+  graph('fig-rollout', 'Rollout gates flow', {
+    w: 1240, h: 320,
+    nodes: [
+      { id: 'a', col: 0, row: 0, t: 'Phase 0', s: ['ruling, consent default,', 'scenarios frozen'] },
+      { id: 'b', col: 1, row: 0, t: 'Phase 1', s: ['local core +', 'Stop-hook spike'] },
+      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Spike bar met?', s: ['coverage, tokens'] },
+      { id: 'x', col: 2, row: 1, c: 'stop', t: 'Stop', s: ['rework capture'] },
+      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Ruling: books', s: ['and records?'] },
+      { id: 'h', col: 3, row: 2, t: 'Skip A3', s: ['WORM store or', 'firm archive'] },
+      { id: 'e', col: 4, row: 0, t: 'Phase 2A', s: ['A3 pilot on', 'forge packages'] },
+      { id: 'f', col: 5, row: 0, c: 'dec', t: 'Pilot passes?', s: ['no: stay local-only'] },
+      { id: 'g', col: 5, row: 1, t: 'Phase 2B: A4 on AWS', s: ['when a trigger fires'] }
+    ],
+    edges: [
+      { f: 'a', t: 'b' }, { f: 'b', t: 'c' }, { f: 'c', t: 'd', label: 'yes' }, { f: 'c', t: 'x', label: 'no' },
+      { f: 'd', t: 'e', label: 'no' }, { f: 'd', t: 'h', label: 'yes' },
+      { f: 'e', t: 'f' }, { f: 'f', t: 'g', label: 'yes' }, { f: 'h', t: 'g', via: 'hv' }
+    ]
+  });
+
+  // sequences
+  sequence('fig-capture', 'Capture and record data flow', {
+    p: ['Harness agent', 'ctx hooks', 'ctx_record|MCP tool or CLI', 'Validator', 'Local SQLite'],
+    m: [
+      { f: 0, t: 1, x: 'Prompt submitted: snapshot at turn start' },
+      { f: 0, t: 1, x: 'After each edit: edit event (file, hunk)' },
+      { f: 0, t: 1, x: 'Stop' },
+      { note: 1, x: 'Edits in this turn with no record? Local check, 75 ms budget' },
+      { f: 1, t: 0, x: 'Block once: record the why for the edited files', dash: 1 },
+      { f: 0, t: 2, x: 'ctx_record(kind, why, constraint, rejected, files, supersedes)' },
+      { f: 2, t: 3, x: 'Validate' },
+      { note: 3, x: 'Caps, edit-set rule, prose-only lint, stage-1 scan' },
+      { f: 3, t: 0, x: 'Accepted, or rejected with the failing rule (agent rewrites once)', dash: 1 },
+      { f: 3, t: 4, x: 'Store record with line hashes from the turn diff' },
+      { f: 0, t: 1, x: 'Stop again: allowed' }
+    ]
+  });
+  sequence('fig-publish', 'Compact and publish data flow', {
+    p: ['ctx worker', 'Local SQLite', 'Local git', 'ctx-api', 'Aurora', 'S3'],
+    m: [
+      { f: 0, t: 2, x: 'Detect a commit reachable from a remote ref' },
+      { f: 0, t: 1, x: 'Load turn records and line lineage' },
+      { note: 0, x: 'Compaction: per-line lineage, mechanical pass-through, explicit supersedes, drop records with no surviving line' },
+      { f: 0, t: 1, x: 'Write commit link and bundle' },
+      { note: 0, x: 'Policy check: repo enabled, session not private. Stage-1 rescan' },
+      { f: 0, t: 3, x: 'PUT bundle + OIDC token (TLS, private path)' },
+      { note: 3, x: 'Validate token, check repo ACL' },
+      { f: 3, t: 5, x: 'PutObject bundle (SSE-KMS)' },
+      { f: 3, t: 4, x: 'Insert status=draft, append change_log' }
+    ]
+  });
+  sequence('fig-remap', 'Merge remap data flow', {
+    p: ['Forge', 'CI job', 'ctx-api', 'Aurora', 'S3', 'SQS + worker'],
+    m: [
+      { f: 0, t: 1, x: 'Merge to protected branch' },
+      { f: 1, t: 0, x: 'Get pre-merge commits (forge API)' },
+      { f: 1, t: 2, x: 'Get bundles for those commits (workload token)' },
+      { f: 2, t: 3, x: 'Read commit links and lineage' },
+      { f: 2, t: 4, x: 'Get bundles' },
+      { note: 1, x: 'Remap: exact line hash, then normalized hash + context, then blame fallback, else orphaned' },
+      { note: 1, x: 'Stage-2 secret and canary scan' },
+      { f: 1, t: 2, x: 'PublishChanges (remap, merged or quarantined)' },
+      { f: 2, t: 3, x: 'Upsert lineage (unique key), flip status, append seq' },
+      { f: 2, t: 5, x: 'On quarantine: enqueue automatic purge' }
+    ]
+  });
+  sequence('fig-serve', 'Sync and serve data flow', {
+    p: ['Reader agent', 'ctx|hook, MCP, CLI', 'Local cache', 'ctx-api', 'Aurora'],
+    m: [
+      { f: 1, t: 3, x: 'SyncSince(repo, last_seq), in the background' },
+      { note: 3, x: 'Authz, merged-only filter' },
+      { f: 3, t: 4, x: 'Read change_log after seq' },
+      { f: 3, t: 1, x: 'Batch: inserts, remaps, supersessions, tombstones', dash: 1 },
+      { f: 1, t: 2, x: 'Apply batch, advance cursor' },
+      { f: 0, t: 1, x: 'File read hook or ctx_why' },
+      { f: 1, t: 2, x: 'Lineage for (repo, file)' },
+      { note: 1, x: 'Hash file on disk, re-anchor, drop drifted, constraints first, cap 3, frame' },
+      { f: 1, t: 0, x: 'Framed records with IDs, within the token cap', dash: 1 }
+    ]
+  });
+  sequence('fig-delete', 'Delete and retention data flow', {
+    p: ['Policy job or admin', 'ctx-api', 'Aurora', 'S3', 'Audit trail', 'Reader cache'],
+    m: [
+      { f: 0, t: 1, x: 'Delete record, or retention sweep' },
+      { f: 1, t: 2, x: 'Check actor, legal_hold, retention_class' },
+      { note: [1, 3], alt: 1, x: 'If the ruling is "not a record":' },
+      { f: 1, t: 3, x: 'Delete object, all versions' },
+      { f: 1, t: 2, x: 'status=deleted, clear text, append tombstone' },
+      { note: [1, 3], alt: 1, x: 'If the ruling is "books and records":' },
+      { f: 1, t: 2, x: 'Hide from serving; object stays under Object Lock' },
+      { note: [1, 3], alt: 1, x: 'In both cases:' },
+      { f: 1, t: 4, x: 'Actor, time, outcome' },
+      { f: 5, t: 1, x: 'SyncSince picks up the tombstone' },
+      { note: 5, x: 'Purge local copy on next sync (best effort while offline)' }
+    ]
+  });
+})();
+</script>
+</body>
+</html>

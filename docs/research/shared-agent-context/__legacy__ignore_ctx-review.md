@@ -65,4 +65,4 @@ However, as built (local `~/.ctx` SQLite, Linux-only, Claude Code hooks and tran
 
 - Ko, A. J., DeLine, R., & Venolia, G. (2007). *Information Needs in Collocated Software Development Teams*. ICSE 2007.
 - Gloaguen, T., Mündler, N., Müller, M. N., Raychev, V., & Vechev, M. (2026). *Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?* [arXiv:2602.11988](https://arxiv.org/abs/2602.11988).
-- Related internal design research: [one-pager.md](one-pager.md) and [report.md](report.md).
+- Related internal design research: [one-pager.md](__legacy__ignore_one-pager.md) and [report.md](__legacy__ignore_report.md).

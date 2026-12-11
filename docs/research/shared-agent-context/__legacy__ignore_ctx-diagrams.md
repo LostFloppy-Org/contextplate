@@ -2,7 +2,7 @@
 
 11 Dec 2026
 
-Companion visual reference to [ctx-hld-lld.md](ctx-hld-lld.md) (and interactive viewer [ctx-hld-lld.html](ctx-hld-lld.html)). Covers:
+Companion visual reference to [ctx-hld-lld.md](__legacy__ignore_ctx-hld-lld.md) (and interactive viewer [ctx-hld-lld.html](__legacy__ignore_ctx-hld-lld.html)). Covers:
 1. End-to-End Component Topology
 2. Data Flow & Trust Boundaries
 3. Data Shifts & Record Lifecycle States
