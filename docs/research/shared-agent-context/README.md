@@ -9,6 +9,9 @@ Research and design from December 2026 on keeping the reasoning behind agent-wri
 | [one-pager.md](one-pager.md) | The design on one page: problem, how it works, what is left out, where it runs, risks, pilot bar, next steps |
 | [architecture.md](architecture.md) | Full architecture: components, record schema and validation, Stop-hook gate, per-line lineage compaction, serve rules, AWS deployment, data inventory, data flows, rollout, risks |
 | [architecture.html](architecture.html) | Offline rendered copy of the architecture (inline SVG, no CDN) |
+| [implementation-plan.md](implementation-plan.md) | Revised gates, proposed design changes, pilot criteria and original inline comments |
+| [m1-one-shot-spec.md](m1-one-shot-spec.md) | Feasibility probes and conditional capture build contract |
+| [implementation-plan-review.md](implementation-plan-review.md) | Independent review synthesis. Line numbers refer to the original draft |
 
 ## Research notes (still current)
 
