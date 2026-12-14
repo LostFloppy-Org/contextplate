@@ -2,8 +2,8 @@
  "schema_version": 1,
  "diagram_type": "architecture",
  "meta": {
-  "title": "ctx on AWS, A4 tier (proposed, needs approval)",
-  "output": ".archify/architecture-ctx-aws-a4-20261214-085904/ctx-aws-a4.html",
+  "title": "ctx on AWS, at-scale store (proposed, needs approval)",
+  "output": ".archify/architecture-ctx-aws-20261214-085904/ctx-aws.html",
   "quality_profile": "showcase",
   "locale": "en"
  },
@@ -15,10 +15,10 @@
  },
  "components": [
   {
-   "id": "laptop",
+   "id": "workspace",
    "type": "external",
-   "label": "Dev laptop or VDI",
-   "sublabel": "ctx binary + local SQLite",
+   "label": "Developer workspace",
+   "sublabel": "local or VDI, ctx + SQLite",
    "row": 0,
    "col": 0,
    "size": [
@@ -94,7 +94,7 @@
    "label": "ctx-api on EKS",
    "sublabel": "JWT, repo ACL, merged gate",
    "tag": "core",
-   "explanation": "Stateless Go service across 2+ AZ. Authn, repo ACL, merged gate, sync and ingest. No laptop ever talks to S3 or Postgres. EKS is the recommended compute; ECS on Fargate and Lambda behind a private API Gateway are the alternatives.",
+   "explanation": "Stateless Go service across 2+ AZ. Authn, repo ACL, merged gate, sync and ingest. No developer workspace ever talks to S3 or Postgres. EKS is the recommended compute; ECS on Fargate and Lambda behind a private API Gateway are the alternatives.",
    "row": 2,
    "col": 2,
    "size": [
@@ -145,7 +145,7 @@
    "type": "database",
    "label": "pgvector",
    "sublabel": "cross-repo search",
-   "tag": "Phase 3 only",
+   "tag": "deferred",
    "row": 2,
    "col": 5,
    "size": [
@@ -249,7 +249,7 @@
    "kind": "region",
    "label": "Corporate network",
    "wraps": [
-    "laptop",
+    "workspace",
     "ci",
     "idp",
     "forge"
@@ -288,8 +288,8 @@
  ],
  "connections": [
   {
-   "id": "laptop-path",
-   "from": "laptop",
+   "id": "workspace-path",
+   "from": "workspace",
    "to": "tgw",
    "label": "1 HTTPS + user OIDC",
    "variant": "emphasis"
@@ -405,7 +405,7 @@
    "title": "Entry",
    "items": [
     "No public endpoint; internal ALB only",
-    "Laptop calls are background only, never on a hook path",
+    "Workspace calls are background only, never on a hook path",
     "CI token is scoped to one repo"
    ]
   },
@@ -413,7 +413,7 @@
    "dot": "rose",
    "title": "Controls",
    "items": [
-    "Laptops hold no S3 or database credentials",
+    "Developer workspaces hold no S3 or database credentials",
     "Bucket policy denies requests not from the S3 endpoint",
     "Merged-only filter is enforced server-side",
     "One ACL source: the forge"
@@ -434,7 +434,7 @@
    "items": [
     "Core: ctx-api, S3 bundles, Postgres",
     "Everything else is proposed and needs approval",
-    "Region, residency and DR wait on the Phase 0 ruling",
+    "Region, residency and DR wait on the governance ruling",
     "Source: architecture.md section 5"
    ]
   }

@@ -113,7 +113,7 @@
    "type": "security",
    "label": "Policy gate",
    "sublabel": "forge API or ctx-api",
-   "tag": "A3 or A4",
+   "tag": "pilot or AWS",
    "row": 3,
    "col": 4
   },
@@ -188,7 +188,7 @@
  "boundaries": [
   {
    "kind": "region",
-   "label": "Author laptop",
+   "label": "Author's developer workspace",
    "wraps": [
     "hooks",
     "gate",
@@ -210,7 +210,7 @@
   },
   {
    "kind": "region",
-   "label": "Shared store (A3 or A4)",
+   "label": "Shared team store",
    "wraps": [
     "policy",
     "blobs",
@@ -219,7 +219,7 @@
   },
   {
    "kind": "region",
-   "label": "Reader laptop",
+   "label": "Reader's developer workspace",
    "wraps": [
     "sync",
     "cache",
@@ -387,7 +387,7 @@
    "items": [
     "Deterministic checks decide what is stored and shared",
     "Agent-written text is untrusted to the reader: framed, capped, merged-only",
-    "Prompts, transcripts and snapshots never leave the laptop"
+    "Prompts, transcripts and snapshots never leave the developer workspace"
    ]
   },
   {
