@@ -2,11 +2,11 @@
 
 12 Dec 2026 · Status: design, not built
 
-One page: [one-pager.md](one-pager.md). Offline rendered copy of this document: [architecture.html](architecture.html). Harness research: [notes/](notes/). Files prefixed `__legacy__ignore_` are earlier designs and are superseded by this one.
+One page: [one-pager.md](one-pager.md). Offline rendered copy of this document: [architecture.html](architecture.html). Harness research: [notes/](notes/). Files prefixed `__legacy__ignore_` are earlier designs. This one replaces them.
 
 ## Goal
 
-A repo-aware, harness-agnostic system that keeps the reason behind agent-written code and gives it to any agent that later reads or changes that code, across a team, with no human step and nothing stored in git.
+We want a repo-aware system that works on any harness, keeps the reason behind agent-written code, and hands that reason to whichever agent reads or changes the code next. It has to work across a team, with no human step and nothing stored in git except code.
 
 ## Design in brief
 
@@ -18,25 +18,29 @@ A repo-aware, harness-agnostic system that keeps the reason behind agent-written
 | **Where a record attaches** | Only to lines its own turn changed, taken from the turn's snapshot diff |
 | **Compaction** | Deterministic per-line lineage. Record text is never merged or rewritten |
 | **Serving** | From a local cache, re-anchored by line hash against the file on disk, constraints first |
-| **Team store** | Forge package registry for the pilot (A3); `ctx-api` + S3 + Postgres on AWS at scale (A4) |
+| **Team store** | The forge package registry for the pilot; `ctx-api` + S3 + Postgres on AWS at scale |
 | **Human steps** | None in normal operation. One-time governance sign-off only |
 | **Git** | Holds code only. No rationale, no decision files, no notes or trailers |
 
 ## Principles
 
-1. **`ctx` makes zero model calls.** The harness agent writes the record. The cost is extra agent tokens, counted against a 10% overhead bar.
-2. **Deterministic checks decide what is stored and shared.** Caps, an edit-set rule, a prose-only lint and a secret scan run on every record, with no person in the loop.
-3. **Agent-written text is untrusted to the agent that reads it.** What the writing agent read (web pages, issue text) can steer what it writes. Records are framed as data, capped, and served only after merge.
-4. **Hooks never block the developer.** Every hook has a 75 ms budget and fails open. The Stop-hook gate blocks at most once per turn.
-5. **Serving is local.** The read path makes no network call. Sync runs in the background.
-6. **Prompts, transcripts and worktree snapshots never leave the laptop.**
-7. **Laptops hold no store credentials.** Sharing goes through the forge's package API or through `ctx-api`.
+These are the rules we held the design to.
 
-**Status of this document**
+1. **`ctx` makes zero model calls.** The harness agent writes the record. We pay for that in extra agent tokens, and we count those against a 10% overhead bar.
+2. **Deterministic checks decide what gets stored and shared.** Every record goes through caps, an edit-set rule, a prose-only lint and a secret scan. No person sits in that loop.
+3. **Agent-written text is untrusted to the agent that reads it.** Whatever the writing agent read (a web page, an issue) can steer what it writes. So we frame records as data, cap them, and serve them only after merge.
+4. **Hooks never block the developer.** Each hook gets 75 ms and fails open. The Stop-hook gate blocks at most once per turn.
+5. **Serving is local.** The read path makes no network call. Sync happens in the background.
+6. **Prompts, transcripts and worktree snapshots never leave the developer workspace.**
+7. **Developer workspaces hold no store credentials.** Sharing goes through the forge's package API or through `ctx-api`.
 
-- **Nothing here is built or tested.** Stop-hook blocking per harness comes from the research notes, not from a hands-on test.
-- **AWS applies to the A4 tier only.** Everything outside `ctx-api`, S3 and Postgres is a *proposed* service and needs approval.
-- **Numbers are starting values:** the 3-record cap, the 0.7 drift threshold, the size limits and the 75 ms budget.
+**Where this document stands**
+
+None of this is built or tested. What we say about Stop-hook blocking on each harness comes from the research notes, not from running it.
+
+The AWS section describes the at-scale deployment only. Everything in it other than `ctx-api`, S3 and Postgres is a *proposed* service and needs approval.
+
+The numbers are starting values we picked, not measurements: the 3-record cap, the 0.7 drift threshold, the size limits and the 75 ms budget.
 
 | # | Section |
 | --- | --- |
@@ -44,10 +48,10 @@ A repo-aware, harness-agnostic system that keeps the reason behind agent-written
 | 2 | The record: schema and validation rules |
 | 3 | Enforcement: the Stop-hook gate |
 | 4 | Compaction and serve-time rules |
-| 5 | AWS deployment architecture (A4) |
+| 5 | AWS deployment architecture |
 | 6 | Data inventory |
 | 7 | Data flows and process flows |
-| 8 | Phases and pilot bar, residual risks, next actions |
+| 8 | Rollout and pilot bar, residual risks, next actions |
 
 ---
 
@@ -55,7 +59,7 @@ A repo-aware, harness-agnostic system that keeps the reason behind agent-written
 
 ```mermaid
 flowchart LR
-    subgraph L["Author laptop"]
+    subgraph L["Author's developer workspace"]
         direction TB
         AG["Harness agent<br/>writes code, writes the why"]
         HK["ctx hooks<br/>edit events, turn snapshots"]
@@ -65,7 +69,7 @@ flowchart LR
         DB[("Local SQLite<br/>records, lineage, snapshots")]
         CMP["Compactor<br/>per-line lineage at commit"]
         PUB["Publisher<br/>when the commit reaches a remote ref"]
-        NEV["Never leaves the laptop<br/>prompts, transcripts, snapshots"]
+        NEV["Never leaves the workspace<br/>prompts, transcripts, snapshots"]
         AG -->|edits| HK
         HK -->|turn end| ST
         ST -.->|"block once: record the why"| AG
@@ -82,7 +86,7 @@ flowchart LR
         MR -->|merge event| RM --> R2
     end
 
-    subgraph S["Shared store (A3 or A4)"]
+    subgraph S["Shared team store"]
         direction TB
         G["Policy gate<br/>forge packages API or ctx-api"]
         B[("Blob store<br/>record bundles")]
@@ -91,7 +95,7 @@ flowchart LR
         G --> I
     end
 
-    subgraph P["Reader laptop or agent"]
+    subgraph P["Reader's developer workspace"]
         direction TB
         SY["Sync<br/>SyncSince(seq), tombstones"]
         C[("Local cache<br/>merged only")]
@@ -108,13 +112,13 @@ flowchart LR
     G -->|SyncSince| SY
 ```
 
-Every agent is both a writer and a reader. When a reader agent changes lines that carry a record, its own Stop-hook gate makes it write a new record, optionally with `supersedes`.
+There's no separate writer role and reader role here. Every agent is both. When a reader agent changes lines that already carry a record, its own Stop-hook gate makes it write a new one, and it can name the old record in `supersedes` if it meant to override it.
 
 ---
 
 ## 2. The record
 
-One tool, exposed as an MCP tool (`ctx_record`) and a CLI command (`ctx record`). Any harness that can call a tool or run a shell command can write records, with or without hooks.
+There's one tool. We expose it as an MCP tool (`ctx_record`) and as a CLI command (`ctx record`), so any harness that can call a tool or run a shell command can write records, hooks or no hooks.
 
 ### 2.1 Schema
 
@@ -127,16 +131,18 @@ One tool, exposed as an MCP tool (`ctx_record`) and a CLI command (`ctx record`)
 | `files` | Yes | Paths, optional line ranges | Where the record applies. Treated as a hint |
 | `supersedes` | No | Record IDs | Earlier records this change deliberately overrides |
 
-`ctx` adds: record ULID, session and turn IDs, harness, model ID, repo ID, time, and the per-line hashes from the turn diff.
+`ctx` fills in the rest itself: record ULID, session and turn IDs, harness, model ID, repo ID, time, and the per-line hashes from the turn diff.
 
-### 2.2 Validation rules (all deterministic, all local)
+### 2.2 Validation rules
+
+All of these run locally and none of them involve a model.
 
 1. **Schema and caps.** Unknown fields and over-long text are rejected.
-2. **Edit-set rule.** Every path in `files` must be a file this turn edited, per the edit events. A record cannot attach to code its turn did not touch.
-3. **Diff is ground truth.** Line spans come from the turn's snapshot diff, not from the agent's claimed ranges.
-4. **Prose-only lint.** No URLs, no code blocks, no shell or tool-call syntax, no instruction-like phrasing aimed at a reader.
+2. **Edit-set rule.** Every path in `files` must be a file this turn edited, according to the edit events. A record can't attach to code its turn didn't touch.
+3. **The diff is ground truth.** Line spans come from the turn's snapshot diff. We ignore the ranges the agent claims.
+4. **Prose-only lint.** No URLs, no code blocks, no shell or tool-call syntax, and no phrasing that reads like an instruction to whoever reads it later.
 5. **Stage-1 scan.** Regex, entropy and the org denylist. Any hit rejects the record.
-6. **Reject means rewrite.** The tool returns the failing rule. The agent rewrites once. A second failure stores the lines with a `no_rationale` marker and no text.
+6. **Reject means rewrite.** The tool returns the rule that failed and the agent gets one more try. If that fails too, we store the lines with a `no_rationale` marker and no text.
 
 ---
 
@@ -155,10 +161,13 @@ flowchart LR
     E -->|yes| NR["Allow stop<br/>mark lines no_rationale"]
 ```
 
-- **One block per turn at most.** The gate never loops. Any error or a 75 ms timeout allows the stop.
-- **The check reads local state only:** the turn's edit events and its records. No diff and no network on this path.
-- **Whitespace-only is detected, not declared.** A turn whose normalized line hashes did not change needs no record.
-- **Subagents get the same gate** on their own stop event, with the parent turn ID.
+The gate blocks once per turn at most, so it can't loop. If it errors or runs past 75 ms, the stop goes through.
+
+It reads local state only: the turn's edit events and the records written in that turn. There's no diff and no network call on this path.
+
+We detect whitespace-only turns; the agent doesn't get to declare them. If the normalized line hashes didn't change, the turn needs no record.
+
+Subagents get the same gate on their own stop event, carrying the parent turn ID.
 
 | Harness | Stop block available | Source | Fallback |
 | --- | --- | --- | --- |
@@ -167,17 +176,19 @@ flowchart LR
 | Copilot CLI | `agentStop` and `subagentStop` "block and force another turn" | `notes/terminal-harness-surfaces.md:256` | None needed |
 | Others, and hook-less harnesses | Not established | Not researched for this purpose | `AGENTS.md` instruction plus the tool; coverage will be lower |
 
-All four rows need a hands-on check. That check is the first Phase 1 deliverable.
+We haven't run any of these four rows ourselves. Checking them by hand is the first thing the local-core work has to deliver.
 
 ---
 
 ## 4. Compaction and serve-time rules
 
-**Chosen rule: per-line lineage.** Each line of code keeps the ordered list of records whose turns wrote or changed it. Record text is never merged, shortened or rewritten after the agent writes it.
+We chose per-line lineage. Each line of code keeps the ordered list of records whose turns wrote or changed it, and once the agent has written a record, nothing merges, shortens or rewrites its text.
 
-**Why this one.** The reader sees exactly what the writing agent wrote, tied to the exact lines it wrote. Merging records would need a model call or a lossy heuristic, and either one can invent or drop a constraint. "Newest record wins" alone would let a rename erase the constraint behind the code.
+The reason is accuracy at read time. The reader sees exactly what the writing agent wrote, tied to the exact lines it wrote. Merging records would take either a model call or a lossy heuristic, and both can invent a constraint or drop one. We also looked at "newest record wins" and rejected it: on its own, it lets a rename erase the constraint behind the code.
 
-### 4.1 Compaction (runs when a commit reaches a remote ref)
+### 4.1 Compaction
+
+Compaction runs when a commit reaches a remote ref.
 
 ```mermaid
 flowchart LR
@@ -200,7 +211,9 @@ flowchart LR
 | **Deletions** | A record whose turn only removed code anchors to the lines just before and after the removal |
 | **No text changes** | Bundles carry records byte-for-byte as validated |
 
-### 4.2 Serve (runs on the reader's laptop, no network)
+### 4.2 Serve
+
+Serving runs in the reader's developer workspace and never touches the network.
 
 ```mermaid
 flowchart LR
@@ -223,15 +236,15 @@ flowchart LR
 
 ---
 
-## 5. AWS deployment architecture (A4)
+## 5. AWS deployment architecture
 
-One AWS account, one home region, multi-AZ, no public endpoint. Laptops and CI reach `ctx-api` over the firm's private path and never hold S3 or database credentials.
+This is the at-scale store. It lives in one AWS account and one home region, across multiple AZs, with no public endpoint. Developer workspaces and CI reach `ctx-api` over the firm's private path, and neither ever holds S3 or database credentials.
 
 ```mermaid
 flowchart LR
     subgraph CORP["Corporate network"]
         direction TB
-        LAP["Developer laptop or VDI<br/>ctx binary + local SQLite"]
+        LAP["Developer workspace (local or VDI)<br/>ctx binary + local SQLite"]
         CIR["CI runner<br/>ctx ci remap"]
         IDP["Identity provider<br/>OIDC / SSO"]
         FRG["Forge<br/>repo ACL source"]
@@ -246,7 +259,7 @@ flowchart LR
             WRK["Async worker on EKS<br/>auto-purge, rescan, retention"]
             VPCE["VPC endpoints<br/>S3, SQS, KMS, Secrets, Logs"]
             PG[("Aurora PostgreSQL<br/>Multi-AZ, KMS, IAM auth<br/>records, lineage, change log")]
-            PGV["Phase 3 only: pgvector<br/>approved embedding host"]
+            PGV["Deferred: pgvector<br/>approved embedding host"]
         end
         S3[("S3 bundles bucket<br/>SSE-KMS, versioning<br/>Object Lock or lifecycle TTL")]
         SQS["SQS + DLQ<br/>async jobs"]
@@ -276,7 +289,7 @@ flowchart LR
 
 | # | Path | Detail |
 | --- | --- | --- |
-| 1 | Laptop to `ctx-api` | HTTPS over the private path, bearer token from the firm IdP. Background only; never on a hook path |
+| 1 | Developer workspace to `ctx-api` | HTTPS over the private path, bearer token from the firm IdP. Background only; never on a hook path |
 | 2 | CI to `ctx-api` | Same endpoint. Workload identity token from the forge CI job, scoped to one repo |
 | 3 | Private path to ALB | Internal ALB only. Route 53 private hosted zone. No internet gateway on the service subnets |
 | 4 | `ctx-api` to Aurora | IAM database auth, TLS. Server-side `status = 'merged'` filter lives here |
@@ -288,7 +301,7 @@ flowchart LR
 
 | Component | Status | Role | Key control |
 | --- | --- | --- | --- |
-| `ctx-api` | Core | Authn, repo ACL, merged gate, sync, ingest | Stateless; no laptop ever talks to S3 or Postgres |
+| `ctx-api` | Core | Authn, repo ACL, merged gate, sync, ingest | Stateless; no developer workspace ever talks to S3 or Postgres |
 | S3 bundles bucket | Core | Immutable record bundles, ULID keys | SSE-KMS, versioning, Block Public Access, Object Lock or lifecycle TTL per the ruling |
 | Postgres | Core | Records, lineage, commit links, change log | Encrypted, Multi-AZ, point-in-time recovery |
 | Aurora PostgreSQL | *proposed* | Managed Postgres | IAM auth; RDS PostgreSQL Multi-AZ is the simpler alternative |
@@ -302,17 +315,17 @@ flowchart LR
 | CloudWatch + CloudTrail | *proposed* | Metrics, logs, S3 data events | Feeds the audit bucket |
 | S3 audit bucket + Firehose | *proposed* | Tamper-evident audit trail to the firm SIEM | Object Lock; separate from the bundles bucket |
 | Amazon Macie on the bundles bucket | *proposed, optional* | Third-line PII and secret detection | Findings feed the auto-purge job |
-| pgvector + embedding host | Deferred, Phase 3 | Cross-repo semantic search | Off until an embedding host is approved |
+| pgvector + embedding host | Deferred | Cross-repo semantic search | Off until an embedding host is approved |
 
-**Compute options for `ctx-api`:** EKS on the firm platform (recommended; lowest new operational surface if a shared cluster exists), ECS on Fargate (no cluster, but a second container platform to govern), Lambda behind a private API Gateway (lowest idle cost, but needs RDS Proxy and has cold starts on the sync path).
+For `ctx-api` compute we looked at three options. We recommend EKS on the firm platform, because if a shared cluster already exists it adds the least new operational surface. ECS on Fargate needs no cluster but gives us a second container platform to govern. Lambda behind a private API Gateway has the lowest idle cost, but it needs RDS Proxy and brings cold starts onto the sync path.
 
-**Not decided here:** home region and data residency, and disaster recovery. Both wait on the Phase 0 ruling.
+We haven't decided the home region, data residency or disaster recovery. All three wait on the governance ruling.
 
 ---
 
 ## 6. Data inventory
 
-| Data | Author laptop | Forge / git | S3 | Aurora | Reader cache |
+| Data | Author's workspace | Forge / git | S3 | Aurora | Reader cache |
 | --- | --- | --- | --- | --- | --- |
 | Human prompts, transcripts, tool output | Stay in the harness; `ctx` does not copy them | No | **Never** | **Never** | **Never** |
 | Worktree snapshots | Yes | No | **Never** | **Never** | **Never** |
@@ -324,7 +337,7 @@ flowchart LR
 | Change log sequence | No | No | No | Yes | Cursor only |
 | Read, write, delete audit | Local metrics only | No | Audit bucket | No | No |
 
-`author_id` stays so that delete requests can be authorized and audited. It identifies the account the agent ran under.
+We keep `author_id` so that delete requests can be authorized and audited. It identifies the account the agent ran under.
 
 ---
 
@@ -462,53 +475,57 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Phase 0<br/>ruling, consent default, scenarios frozen"] --> B["Phase 1<br/>local core + Stop-hook spike"]
+    A["Governance<br/>ruling, consent default, scenarios frozen"] --> B["Local core<br/>and Stop-hook spike"]
     B --> C{"Spike bar met?<br/>coverage, tokens"}
     C -->|no| X["Stop<br/>rework capture"]
     C -->|yes| D{"Ruling: books<br/>and records?"}
-    D -->|no| E["Phase 2A<br/>A3 pilot on forge packages"]
+    D -->|no| E["Pilot<br/>on forge packages"]
     E --> F{"Pilot passes?<br/>no: stay local-only"}
-    F -->|yes| G["Phase 2B: A4 on AWS<br/>when a trigger fires"]
-    D -->|yes| H["Skip A3<br/>WORM store or firm archive"]
+    F -->|yes| G["AWS build<br/>when a trigger fires"]
+    D -->|yes| H["Skip the forge pilot store<br/>WORM store or firm archive"]
     H --> G
 ```
 
 ---
 
-## 8. Phases, risks, next actions
+## 8. Rollout, risks, next actions
 
-### 8.1 Phases and pilot bar
+### 8.1 Rollout stages and pilot bar
 
-| Phase | Scope | Exit criterion |
+The stages run in this order. Each one has to meet its exit criterion before the next starts.
+
+| Stage | Scope | Exit criterion |
 | --- | --- | --- |
-| **0. Governance** | Written ruling on whether records are books and records; sign-off on default-on capture; evaluation scenarios written by engineers who did not build `ctx`, then frozen | Ruling and sign-off in hand |
-| **1. Local core + spike** | `ctx_record`, validator, Stop-hook gate, snapshots, attribution, lineage, local serve, on Claude Code and Codex | Gate works on both harnesses; record coverage, reject rate and added tokens measured |
-| **2A. A3 pilot** | Publish, CI remap, stage-2 scan, sync, on the forge package registry. One repo, 6 to 10 developers, two harnesses | Pilot bar below |
-| **2B. A4 on AWS** | `ctx-api`, S3, Postgres, per section 5 | Built only when a trigger fires: enforced legal hold, per-record access, more than a few repos, or cloud agents needing access |
-| **3. Later** | Cross-repo search (pgvector), more harnesses | Approved embedding host; proven need |
+| **Governance** | Written ruling on whether records are books and records; sign-off on default-on capture; evaluation scenarios written by engineers who did not build `ctx`, then frozen | Ruling and sign-off in hand |
+| **Local core and spike** | `ctx_record`, validator, Stop-hook gate, snapshots, attribution, lineage, local serve, on Claude Code and Codex | Gate works on both harnesses; record coverage, reject rate and added tokens measured |
+| **Pilot** | Publish, CI remap, stage-2 scan, sync, on the forge package registry. One repo, 6 to 10 developers, two harnesses | Pilot bar below |
+| **AWS build** | `ctx-api`, S3, Postgres, per section 5 | Built only when a trigger fires: enforced legal hold, per-record access, more than a few repos, or cloud agents needing access |
+| **Later** | Cross-repo search (pgvector), more harnesses | Approved embedding host; proven need |
 
-**Pilot bar** (carried over from the earlier research, adjusted for this design):
+The pilot bar carries over from the earlier research, adjusted for this design:
 
-- Beats the baseline (existing merge request text plus an `AGENTS.md` rule, no `ctx`) by 15 points or more on the frozen scenarios.
+- Beat the baseline (existing merge request text plus an `AGENTS.md` rule, no `ctx`) by 15 points or more on the frozen scenarios.
 - At most 1 false alarm in 60 harmless requests.
 - Zero seeded secrets published, and zero poisoned records followed.
 - Added tokens at 10% or less.
-- Record coverage target: set after the Phase 1 spike, not guessed here.
+- A record coverage target. We'll set it after the Stop-hook spike. We aren't going to guess it here.
 
-**Stop rule:** if the pilot misses the bar, stay local-only and do not build A4.
+If the pilot misses the bar, we stay local-only and don't build the AWS store.
 
 ### 8.2 Storage sketch
 
-Not a schema. Enough to size the work.
+This isn't a schema. It's enough to size the work.
 
 | Store | Holds |
 | --- | --- |
 | Local SQLite (`~/.ctx/ctx.db`, user-only) | Turns, edit events, records, per-line hashes, line lineage, commit links, reader cache, sync cursor |
 | Local git object store (`~/.ctx/objects`) | Worktree snapshots of tracked, modified files. Never uploaded |
 | Blob store (packages or S3) | One immutable bundle per commit: records plus the lineage rows that cite them, ULID-keyed |
-| Index (Postgres, A4 only) | `records`, `line_lineage (repo_id, commit_sha, file_path, line_hash, record_ulid, rank)`, `commit_links`, `change_log (seq)`, retention class, legal hold |
+| Index (Postgres, AWS store only) | `records`, `line_lineage (repo_id, commit_sha, file_path, line_hash, record_ulid, rank)`, `commit_links`, `change_log (seq)`, retention class, legal hold |
 
 ### 8.3 Residual risks
+
+These are the risks the design reduces but doesn't remove.
 
 | Risk | Why it remains | Mitigation in the design |
 | --- | --- | --- |
@@ -518,19 +535,19 @@ Not a schema. Enough to size the work.
 | **Token overhead** | One extra short turn per edit turn | Whitespace-only skip; counts against the 10% bar |
 | **Mislabelled `mechanical`** | An agent can label a real decision as mechanical | Coverage and kind-mix metrics; not preventable deterministically |
 | **Cap of 3 hides an older record** | Hot lines can collect many records | Constraints are ordered first; `ctx why --all` shows the full lineage |
-| **Default-on consent** | Removes the per-session human step | Needs explicit sign-off in Phase 0 |
+| **Default-on consent** | Removes the per-session human step | Needs explicit sign-off at the governance stage |
 
 ### 8.4 Unverified
 
 - Stop-hook blocking on each harness, including whether the block reason reaches the model and what one forced turn costs.
 - Whether agents write useful records under the gate, and how often the first attempt is rejected.
 - AWS specifics (Object Lock mode, Aurora IAM auth limits, endpoint policy syntax).
-- The 3-record cap and the 0.7 drift threshold are starting values, not measured ones.
+- The 3-record cap and the 0.7 drift threshold. Both are starting values we haven't measured.
 
 ### 8.5 Next actions
 
-1. **Phase 1 spike:** Stop-hook gate on Claude Code and Codex. Measure record coverage, reject rate and added tokens.
+1. **Run the Stop-hook spike** on Claude Code and Codex. Measure record coverage, reject rate and added tokens.
 2. **Rerun the decision-retention eval** with agent-written records against the no-`ctx` baseline.
-3. **Phase 0 sign-off** on default-on capture and on the records ruling.
+3. **Get governance sign-off** on default-on capture and on the records ruling.
 4. **Write the low-level design** (package layout, storage schema, adapter interfaces) once the spike passes.
 5. **Confirm the proposed AWS services** against the firm's approved list.
