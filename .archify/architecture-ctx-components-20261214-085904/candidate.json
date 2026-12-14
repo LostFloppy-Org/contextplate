@@ -1,0 +1,412 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "ctx end-to-end components (design, not built)",
+  "output": ".archify/architecture-ctx-components-20261214-085904/ctx-components.html",
+  "quality_profile": "showcase",
+  "locale": "en"
+ },
+ "layout": {
+  "mode": "grid",
+  "cols": 6,
+  "cellW": 130,
+  "gapX": 90
+ },
+ "components": [
+  {
+   "id": "agent",
+   "type": "external",
+   "label": "Harness agent",
+   "sublabel": "writes code + the why",
+   "explanation": "Any harness agent. It edits code and, in the same turn, writes one record through ctx_record (MCP tool) or ctx record (CLI). ctx itself makes zero model calls.",
+   "row": 1,
+   "col": 0
+  },
+  {
+   "id": "hooks",
+   "type": "backend",
+   "label": "ctx hooks",
+   "sublabel": "edit events, snapshots",
+   "tag": "75 ms, fail-open",
+   "row": 1,
+   "col": 1
+  },
+  {
+   "id": "gate",
+   "type": "security",
+   "label": "Stop-hook gate",
+   "sublabel": "edits, but no record?",
+   "explanation": "Blocks at most once per turn when the turn edited code and wrote no record. Skips private sessions, turns with no edits and whitespace-only changes. A second miss allows the stop and marks the lines no_rationale. Reads local state only.",
+   "row": 0,
+   "col": 1
+  },
+  {
+   "id": "validator",
+   "type": "security",
+   "label": "Record validator",
+   "sublabel": "caps, lint, scan",
+   "explanation": "Deterministic and local: schema and caps, edit-set rule, prose-only lint, stage-1 secret scan. A reject returns the failing rule; the agent rewrites once. A second failure stores a no_rationale marker with no text.",
+   "row": 2,
+   "col": 2
+  },
+  {
+   "id": "attrib",
+   "type": "backend",
+   "label": "Attribution",
+   "sublabel": "turn diff, line hashes",
+   "row": 1,
+   "col": 2
+  },
+  {
+   "id": "sqlite",
+   "type": "database",
+   "label": "Local SQLite",
+   "sublabel": "records, lineage",
+   "tag": "snapshots stay local",
+   "row": 1,
+   "col": 3
+  },
+  {
+   "id": "compactor",
+   "type": "backend",
+   "label": "Compactor",
+   "sublabel": "per-line lineage",
+   "explanation": "Runs when a commit reaches a remote ref. Lineage inheritance, mechanical pass-through, explicit supersession only, drop records with no surviving line. Record text is never merged or rewritten.",
+   "row": 1,
+   "col": 4
+  },
+  {
+   "id": "publisher",
+   "type": "backend",
+   "label": "Publisher",
+   "sublabel": "commit at remote ref",
+   "row": 2,
+   "col": 4
+  },
+  {
+   "id": "repo",
+   "type": "external",
+   "label": "Git repo + MR",
+   "sublabel": "code only, no ctx data",
+   "row": 3,
+   "col": 0
+  },
+  {
+   "id": "remap",
+   "type": "backend",
+   "label": "CI remap job",
+   "sublabel": "line hash, then blame",
+   "row": 3,
+   "col": 1
+  },
+  {
+   "id": "scan2",
+   "type": "security",
+   "label": "Stage-2 scan",
+   "sublabel": "auto-quarantine on hit",
+   "row": 3,
+   "col": 2
+  },
+  {
+   "id": "policy",
+   "type": "security",
+   "label": "Policy gate",
+   "sublabel": "forge API or ctx-api",
+   "tag": "A3 or A4",
+   "row": 3,
+   "col": 4
+  },
+  {
+   "id": "blobs",
+   "type": "cloud",
+   "label": "Blob store",
+   "sublabel": "record bundles",
+   "row": 3,
+   "col": 5
+  },
+  {
+   "id": "index",
+   "type": "database",
+   "label": "Index",
+   "sublabel": "lineage, links, seq",
+   "row": 4,
+   "col": 5
+  },
+  {
+   "id": "sync",
+   "type": "backend",
+   "label": "Sync",
+   "sublabel": "SyncSince, tombstones",
+   "tag": "background",
+   "row": 5,
+   "col": 4
+  },
+  {
+   "id": "cache",
+   "type": "database",
+   "label": "Local cache",
+   "sublabel": "merged records only",
+   "row": 5,
+   "col": 3
+  },
+  {
+   "id": "reanchor",
+   "type": "backend",
+   "label": "Re-anchor",
+   "sublabel": "line hash vs disk file",
+   "row": 5,
+   "col": 2
+  },
+  {
+   "id": "formatter",
+   "type": "backend",
+   "label": "Formatter",
+   "sublabel": "constraints first",
+   "explanation": "Constraints first, then decisions, newest first. At most 3 records per span, 600 tokens for a file index, 1,500 for one span. Drift above 0.7 is suppressed. Records are framed as dated historical data and carry their IDs.",
+   "row": 5,
+   "col": 1
+  },
+  {
+   "id": "serve",
+   "type": "frontend",
+   "label": "Serve surfaces",
+   "sublabel": "read hook, MCP, CLI",
+   "tag": "no network",
+   "row": 5,
+   "col": 0
+  },
+  {
+   "id": "reader",
+   "type": "external",
+   "label": "Reader agent",
+   "sublabel": "any harness",
+   "row": 6,
+   "col": 0
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Author laptop",
+   "wraps": [
+    "hooks",
+    "gate",
+    "validator",
+    "attrib",
+    "sqlite",
+    "compactor",
+    "publisher"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Forge and CI",
+   "wraps": [
+    "repo",
+    "remap",
+    "scan2"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Shared store (A3 or A4)",
+   "wraps": [
+    "policy",
+    "blobs",
+    "index"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Reader laptop",
+   "wraps": [
+    "sync",
+    "cache",
+    "reanchor",
+    "formatter",
+    "serve"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "agent-edits",
+   "from": "agent",
+   "to": "hooks",
+   "label": "edits",
+   "variant": "emphasis"
+  },
+  {
+   "id": "turn-end",
+   "from": "hooks",
+   "to": "gate",
+   "label": "turn end"
+  },
+  {
+   "id": "gate-block",
+   "from": "gate",
+   "to": "agent",
+   "label": "block once",
+   "variant": "security"
+  },
+  {
+   "id": "agent-record",
+   "from": "agent",
+   "to": "validator",
+   "label": "ctx_record",
+   "variant": "emphasis"
+  },
+  {
+   "id": "hooks-attrib",
+   "from": "hooks",
+   "to": "attrib",
+   "label": "events"
+  },
+  {
+   "id": "validator-attrib",
+   "from": "validator",
+   "to": "attrib",
+   "label": "accepted"
+  },
+  {
+   "id": "attrib-store",
+   "from": "attrib",
+   "to": "sqlite",
+   "label": "store"
+  },
+  {
+   "id": "store-compact",
+   "from": "sqlite",
+   "to": "compactor",
+   "label": "records"
+  },
+  {
+   "id": "compact-publish",
+   "from": "compactor",
+   "to": "publisher",
+   "label": "bundle"
+  },
+  {
+   "id": "agent-push",
+   "from": "agent",
+   "to": "repo",
+   "label": "git push",
+   "variant": "dashed"
+  },
+  {
+   "id": "publish-draft",
+   "from": "publisher",
+   "to": "policy",
+   "label": "draft records",
+   "variant": "emphasis"
+  },
+  {
+   "id": "merge-event",
+   "from": "repo",
+   "to": "remap",
+   "label": "merge"
+  },
+  {
+   "id": "remap-scan",
+   "from": "remap",
+   "to": "scan2",
+   "label": "remapped"
+  },
+  {
+   "id": "scan-status",
+   "from": "scan2",
+   "to": "policy",
+   "label": "merged or quarantined",
+   "variant": "security"
+  },
+  {
+   "id": "policy-blobs",
+   "from": "policy",
+   "to": "blobs",
+   "label": "bundles"
+  },
+  {
+   "id": "policy-index",
+   "from": "policy",
+   "to": "index",
+   "label": "lineage"
+  },
+  {
+   "id": "policy-sync",
+   "from": "policy",
+   "to": "sync",
+   "label": "SyncSince",
+   "variant": "dashed"
+  },
+  {
+   "id": "sync-cache",
+   "from": "sync",
+   "to": "cache",
+   "label": "apply"
+  },
+  {
+   "id": "cache-reanchor",
+   "from": "cache",
+   "to": "reanchor",
+   "label": "lineage"
+  },
+  {
+   "id": "reanchor-format",
+   "from": "reanchor",
+   "to": "formatter",
+   "label": "anchored"
+  },
+  {
+   "id": "format-serve",
+   "from": "formatter",
+   "to": "serve",
+   "label": "framed"
+  },
+  {
+   "id": "serve-reader",
+   "from": "serve",
+   "to": "reader",
+   "label": "records + IDs",
+   "variant": "emphasis"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Write path",
+   "items": [
+    "Agent writes the why in its own turn; ctx makes zero model calls",
+    "Record attaches only to lines its turn changed",
+    "Reject means rewrite once, then a no_rationale marker"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Trust",
+   "items": [
+    "Deterministic checks decide what is stored and shared",
+    "Agent-written text is untrusted to the reader: framed, capped, merged-only",
+    "Prompts, transcripts and snapshots never leave the laptop"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Read path",
+   "items": [
+    "Serving is local, no network call",
+    "Re-anchor by line hash; line numbers never trusted",
+    "Every agent is both writer and reader"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Status",
+   "items": [
+    "Design only, nothing built or tested",
+    "Git holds code only",
+    "Source: architecture.md section 1"
+   ]
+  }
+ ]
+}

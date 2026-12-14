@@ -1,0 +1,442 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "ctx on AWS, A4 tier (proposed, needs approval)",
+  "output": ".archify/architecture-ctx-aws-a4-20261214-085904/ctx-aws-a4.html",
+  "quality_profile": "showcase",
+  "locale": "en"
+ },
+ "layout": {
+  "mode": "grid",
+  "cols": 6,
+  "cellW": 150,
+  "gapX": 68
+ },
+ "components": [
+  {
+   "id": "laptop",
+   "type": "external",
+   "label": "Dev laptop or VDI",
+   "sublabel": "ctx binary + local SQLite",
+   "row": 0,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "ci",
+   "type": "external",
+   "label": "CI runner",
+   "sublabel": "ctx ci remap",
+   "row": 0,
+   "col": 1,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "idp",
+   "type": "security",
+   "label": "Identity provider",
+   "sublabel": "OIDC / SSO",
+   "row": 0,
+   "col": 3,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "forge",
+   "type": "external",
+   "label": "Forge",
+   "sublabel": "repo ACL source",
+   "row": 0,
+   "col": 4,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "tgw",
+   "type": "cloud",
+   "label": "Direct Connect / TGW",
+   "sublabel": "private path",
+   "tag": "proposed",
+   "row": 1,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "alb",
+   "type": "cloud",
+   "label": "Internal ALB",
+   "sublabel": "Route 53 private zone, ACM",
+   "tag": "proposed",
+   "row": 2,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "ctx-api on EKS",
+   "sublabel": "JWT, repo ACL, merged gate",
+   "tag": "core",
+   "explanation": "Stateless Go service across 2+ AZ. Authn, repo ACL, merged gate, sync and ingest. No laptop ever talks to S3 or Postgres. EKS is the recommended compute; ECS on Fargate and Lambda behind a private API Gateway are the alternatives.",
+   "row": 2,
+   "col": 2,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "worker",
+   "type": "backend",
+   "label": "Async worker on EKS",
+   "sublabel": "purge, rescan, retention",
+   "row": 3,
+   "col": 4,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "vpce",
+   "type": "cloud",
+   "label": "VPC endpoints",
+   "sublabel": "S3, SQS, KMS, Secrets",
+   "tag": "proposed",
+   "row": 3,
+   "col": 2,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "aurora",
+   "type": "database",
+   "label": "Aurora PostgreSQL",
+   "sublabel": "records, lineage, changes",
+   "tag": "Multi-AZ, IAM auth",
+   "row": 2,
+   "col": 4,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "pgvector",
+   "type": "database",
+   "label": "pgvector",
+   "sublabel": "cross-repo search",
+   "tag": "Phase 3 only",
+   "row": 2,
+   "col": 5,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "s3",
+   "type": "cloud",
+   "label": "S3 bundles bucket",
+   "sublabel": "SSE-KMS, versioning",
+   "tag": "core",
+   "row": 4,
+   "col": 1,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "sqs",
+   "type": "messagebus",
+   "label": "SQS + DLQ",
+   "sublabel": "async jobs",
+   "tag": "proposed",
+   "row": 4,
+   "col": 3,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "kms",
+   "type": "security",
+   "label": "KMS + Secrets Manager",
+   "sublabel": "keys, forge credential",
+   "tag": "proposed",
+   "row": 4,
+   "col": 2,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "sched",
+   "type": "messagebus",
+   "label": "EventBridge Scheduler",
+   "sublabel": "retention sweep",
+   "tag": "proposed",
+   "row": 4,
+   "col": 5,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "cw",
+   "type": "cloud",
+   "label": "CloudWatch",
+   "sublabel": "CloudTrail, S3 data events",
+   "tag": "proposed",
+   "row": 4,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "audit",
+   "type": "database",
+   "label": "S3 audit bucket",
+   "sublabel": "Object Lock",
+   "tag": "proposed",
+   "row": 5,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "siem",
+   "type": "external",
+   "label": "Firm SIEM",
+   "sublabel": "via Firehose, or archive",
+   "row": 6,
+   "col": 0,
+   "size": [
+    150,
+    64
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Corporate network",
+   "wraps": [
+    "laptop",
+    "ci",
+    "idp",
+    "forge"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "AWS account: ctx (one home region, multi-AZ)",
+   "wraps": [
+    "alb",
+    "api",
+    "worker",
+    "vpce",
+    "aurora",
+    "pgvector",
+    "s3",
+    "sqs",
+    "kms",
+    "sched",
+    "cw",
+    "audit"
+   ]
+  },
+  {
+   "kind": "security-group",
+   "label": "VPC, private subnets",
+   "wraps": [
+    "alb",
+    "api",
+    "worker",
+    "vpce",
+    "aurora",
+    "pgvector"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "laptop-path",
+   "from": "laptop",
+   "to": "tgw",
+   "label": "1 HTTPS + user OIDC",
+   "variant": "emphasis"
+  },
+  {
+   "id": "ci-path",
+   "from": "ci",
+   "to": "tgw",
+   "label": "2 HTTPS + workload OIDC"
+  },
+  {
+   "id": "path-alb",
+   "from": "tgw",
+   "to": "alb",
+   "label": "3 private",
+   "variant": "emphasis"
+  },
+  {
+   "id": "alb-api",
+   "from": "alb",
+   "to": "api",
+   "label": "TLS",
+   "variant": "emphasis"
+  },
+  {
+   "id": "api-sql",
+   "from": "api",
+   "to": "aurora",
+   "label": "4 SQL"
+  },
+  {
+   "id": "api-vpce",
+   "from": "api",
+   "to": "vpce",
+   "label": "5 AWS APIs"
+  },
+  {
+   "id": "vpce-s3",
+   "from": "vpce",
+   "to": "s3",
+   "label": "bundles"
+  },
+  {
+   "id": "vpce-sqs",
+   "from": "vpce",
+   "to": "sqs",
+   "label": "enqueue"
+  },
+  {
+   "id": "vpce-kms",
+   "from": "vpce",
+   "to": "kms",
+   "label": "keys",
+   "variant": "security"
+  },
+  {
+   "id": "sqs-worker",
+   "from": "sqs",
+   "to": "worker",
+   "label": "6 jobs",
+   "variant": "dashed"
+  },
+  {
+   "id": "worker-sql",
+   "from": "worker",
+   "to": "aurora",
+   "label": "purge, sweep"
+  },
+  {
+   "id": "sched-worker",
+   "from": "sched",
+   "to": "worker",
+   "label": "7 schedule",
+   "variant": "dashed"
+  },
+  {
+   "id": "api-idp",
+   "from": "api",
+   "to": "idp",
+   "label": "8 JWKS",
+   "variant": "security"
+  },
+  {
+   "id": "api-forge",
+   "from": "api",
+   "to": "forge",
+   "label": "8 repo ACL",
+   "variant": "security"
+  },
+  {
+   "id": "cw-audit",
+   "from": "cw",
+   "to": "audit",
+   "label": "9 audit trail"
+  },
+  {
+   "id": "audit-siem",
+   "from": "audit",
+   "to": "siem",
+   "label": "Firehose"
+  },
+  {
+   "id": "aurora-vector",
+   "from": "aurora",
+   "to": "pgvector",
+   "label": "later",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Entry",
+   "items": [
+    "No public endpoint; internal ALB only",
+    "Laptop calls are background only, never on a hook path",
+    "CI token is scoped to one repo"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Controls",
+   "items": [
+    "Laptops hold no S3 or database credentials",
+    "Bucket policy denies requests not from the S3 endpoint",
+    "Merged-only filter is enforced server-side",
+    "One ACL source: the forge"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Async",
+   "items": [
+    "Auto-purge of quarantined records, no human triage queue",
+    "Retention sweep skips rows with legal_hold = true",
+    "Jobs must be idempotent (at-least-once)"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Status",
+   "items": [
+    "Core: ctx-api, S3 bundles, Postgres",
+    "Everything else is proposed and needs approval",
+    "Region, residency and DR wait on the Phase 0 ruling",
+    "Source: architecture.md section 5"
+   ]
+  }
+ ]
+}
