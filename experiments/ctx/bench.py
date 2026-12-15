@@ -71,6 +71,7 @@ STATUS_MET = "met"
 STATUS_EXCEEDED = "exceeded"
 STATUS_INSUFFICIENT = "insufficient"
 STATUS_UNMEASURED = "unmeasured"
+STATUS_FAILED_RUNS = "failed_runs"
 
 VERDICT_PASS = "pass"
 VERDICT_FAIL = "fail"
@@ -114,15 +115,28 @@ def summarize(
     min_samples: int,
     p99_ceiling_ms: float,
     failures: int = 0,
+    timeouts: int = 0,
 ) -> dict[str, Any]:
     """Summarize one hook/condition cell and classify it.
 
-    Status is ``insufficient`` when valid samples fall below ``min_samples`` (this
-    includes zero samples), ``exceeded`` when p99 is above the ceiling, else ``met``.
+    Every attempt counts. ``samples_ns`` holds completed runs only; ``failures`` is
+    the number of attempts that timed out or exited non-zero, of which ``timeouts``
+    timed out. Status, in order of precedence:
+
+    * ``failed_runs`` if any attempt failed. A timeout is effectively infinite
+      latency, so dropping it would let a handler that hangs on 5% of runs report a
+      passing p99. Percentiles are still shown, over completed runs only.
+    * ``insufficient`` when completed samples fall below ``min_samples`` (this
+      includes zero samples).
+    * ``exceeded`` when p99 is above the ceiling, else ``met``.
     """
+    if timeouts > failures:
+        raise ValueError("timeouts cannot exceed failures")
     stats = percentiles_ms(samples_ns)
     n = len(samples_ns)
-    if n < min_samples or stats["p99"] is None:
+    if failures > 0:
+        status = STATUS_FAILED_RUNS
+    elif n < min_samples or stats["p99"] is None:
         status = STATUS_INSUFFICIENT
     elif stats["p99"] > p99_ceiling_ms:
         status = STATUS_EXCEEDED
@@ -130,9 +144,12 @@ def summarize(
         status = STATUS_MET
     return {
         "status": status,
+        "attempts": n + failures,
         "samples": n,
         "failures": failures,
+        "timeouts": timeouts,
         "min_samples": min_samples,
+        "percentiles_over": "completed samples",
         **stats,
     }
 
@@ -142,8 +159,10 @@ def unmeasured_cell(reason: str, min_samples: int) -> dict[str, Any]:
     return {
         "status": STATUS_UNMEASURED,
         "reason": reason,
+        "attempts": 0,
         "samples": 0,
         "failures": 0,
+        "timeouts": 0,
         "min_samples": min_samples,
         **{f"p{pct}": None for pct in PERCENTILES},
     }
@@ -157,13 +176,15 @@ def decide(
 ) -> tuple[str, list[str], list[str]]:
     """Return ``(verdict, flags, reasons)`` for the whole run.
 
-    ``fail`` wins over ``insufficient``: a measured p99 miss or an unreleased stall
-    is a real failure even if other evidence is missing. ``pass`` needs every cell
+    ``fail`` wins over ``insufficient``: a measured p99 miss, a failed or timed-out
+    attempt, or an unreleased stall is a real failure even if other evidence is
+    missing. A p99 miss or any timed-out attempt adds ``exceeded_flag``. ``pass`` needs every cell
     ``met`` and the stall check ``released``.
     """
     flags: list[str] = []
     failed: list[str] = []
     missing: list[str] = []
+    over_budget = False
     if not latency:
         missing.append("latency: no hooks measured")
     for hook, cells in latency.items():
@@ -173,10 +194,17 @@ def decide(
             if cell is None:
                 missing.append(f"{label}: not run")
             elif cell["status"] == STATUS_EXCEEDED:
+                over_budget = True
                 failed.append(f"{label}: p99 {cell['p99']} ms above ceiling")
+            elif cell["status"] == STATUS_FAILED_RUNS:
+                over_budget = over_budget or cell.get("timeouts", 0) > 0
+                failed.append(
+                    f"{label}: {cell['failures']} of {cell['attempts']} attempts failed "
+                    f"({cell.get('timeouts', 0)} timed out)"
+                )
             elif cell["status"] != STATUS_MET:
                 missing.append(f"{label}: {cell['status']}")
-    if failed:
+    if over_budget:
         flags.append(exceeded_flag)
 
     stall_status = stall.get("status")
@@ -410,13 +438,16 @@ def measure_cell(
     cold_method: str,
     workdir: Path,
 ) -> tuple[list[int], int]:
-    """Collect ``samples`` timings for one hook/condition. Returns (ok_ns, failures).
+    """Run ``samples`` attempts for one hook/condition.
 
-    A sample counts only if the handler exits 0 before ``sample_timeout_s``.
+    Returns ``(completed_ns, failures, timeouts)``. An attempt completes only if the
+    handler exits 0 before ``sample_timeout_s``; every other attempt is counted as
+    a failure (and as a timeout if it ran out of time), never silently dropped.
     """
     payload = mock_payload(hook)
     ok: list[int] = []
     failures = 0
+    timeouts = 0
     if condition == "warm":
         cell_dir = Path(tempfile.mkdtemp(prefix=f"warm-{hook}-", dir=workdir))
         env = _child_env(cell_dir / "pycache")
@@ -432,9 +463,10 @@ def measure_cell(
         result = run_once(argv, payload, timeout_s=sample_timeout_s, cwd=cell_dir, env=env)
         if result.timed_out or result.returncode != 0:
             failures += 1
+            timeouts += int(result.timed_out)
         else:
             ok.append(result.elapsed_ns)
-    return ok, failures
+    return ok, failures, timeouts
 
 
 def run_latency(
@@ -459,7 +491,7 @@ def run_latency(
             if condition == "cold" and not cold_ok:
                 cells[condition] = unmeasured_cell(cold_reason, min_samples)
                 continue
-            ok, failures = measure_cell(
+            ok, failures, timeouts = measure_cell(
                 argv,
                 hook,
                 condition,
@@ -470,7 +502,11 @@ def run_latency(
                 workdir=workdir,
             )
             cells[condition] = summarize(
-                ok, min_samples=min_samples, p99_ceiling_ms=p99_ceiling_ms, failures=failures
+                ok,
+                min_samples=min_samples,
+                p99_ceiling_ms=p99_ceiling_ms,
+                failures=failures,
+                timeouts=timeouts,
             )
         results[hook] = cells
     return results
@@ -550,10 +586,12 @@ cold start (--cold-method):
                elsewhere cold is reported as 'unmeasured', never faked.
 
 verdict:
-  pass          every hook/condition 'met' (>= protocol minimum samples, p99 at or
-                below the ceiling) and the stalled handler was released.
-  fail          a p99 above the ceiling (adds RUNTIME_CHANGE_REQUIRED) or a stalled
-                handler that was not released.
+  pass          every hook/condition 'met' (no failed attempts, >= protocol minimum
+                samples, p99 at or below the ceiling) and the stalled handler was
+                released.
+  fail          a p99 above the ceiling or any timed-out attempt (both add
+                RUNTIME_CHANGE_REQUIRED), any non-zero exit, or a stalled handler
+                that was not released.
   insufficient  anything missing: too few samples, unmeasured cold, mode not run.
   Exit code is 0 only for pass, 1 otherwise, 2 for usage errors.
 

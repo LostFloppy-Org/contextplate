@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -114,9 +115,45 @@ def test_summarize_missing_samples_is_insufficient() -> None:
     empty = bench.summarize([], min_samples=100, p99_ceiling_ms=75.0)
     assert empty["status"] == "insufficient"
     assert empty["p99"] is None
-    few = bench.summarize([1 * MS] * 99, min_samples=100, p99_ceiling_ms=75.0, failures=1)
+    few = bench.summarize([1 * MS] * 99, min_samples=100, p99_ceiling_ms=75.0)
     assert few["status"] == "insufficient"
-    assert few["failures"] == 1
+    assert (few["attempts"], few["samples"], few["failures"]) == (99, 99, 0)
+
+
+def test_summarize_failed_attempts_block_met_even_above_minimum() -> None:
+    # 100 fast completions plus 5 timeouts: dropping the timeouts would report met.
+    cell = bench.summarize(
+        [1 * MS] * 100, min_samples=100, p99_ceiling_ms=75.0, failures=5, timeouts=5
+    )
+    assert cell["status"] == "failed_runs"
+    assert (cell["attempts"], cell["samples"], cell["failures"], cell["timeouts"]) == (
+        105,
+        100,
+        5,
+        5,
+    )
+    assert cell["p99"] == 1.0  # shown, but over completed samples only
+    with pytest.raises(ValueError):
+        bench.summarize([], min_samples=1, p99_ceiling_ms=75.0, failures=1, timeouts=2)
+
+
+def test_decide_failed_runs_fail_and_timeouts_add_flag() -> None:
+    latency = _all_met()
+    latency["stop"]["warm"] = bench.summarize(
+        [1 * MS] * 3, min_samples=3, p99_ceiling_ms=75.0, failures=1, timeouts=1
+    )
+    verdict, flags, reasons = bench.decide(
+        latency, {"status": "released"}, exceeded_flag="RUNTIME_CHANGE_REQUIRED"
+    )
+    assert verdict == "fail"
+    assert flags == ["RUNTIME_CHANGE_REQUIRED"]
+    assert "latency.stop.warm: 1 of 4 attempts failed (1 timed out)" in reasons
+
+    latency["stop"]["warm"] = bench.summarize(
+        [1 * MS] * 3, min_samples=3, p99_ceiling_ms=75.0, failures=1
+    )
+    verdict, flags, _ = bench.decide(latency, {"status": "released"}, exceeded_flag="X")
+    assert (verdict, flags) == ("fail", [])
 
 
 def test_decide_pass_requires_everything() -> None:
@@ -313,9 +350,90 @@ def test_failing_handler_samples_are_excluded(tmp_path: Path) -> None:
     assert rc == 1
     cell = report["latency"]["stop"]["warm"]
     assert cell["samples"] == 0
+    assert cell["attempts"] == 2
     assert cell["failures"] == 2
-    assert cell["status"] == "insufficient"
+    assert cell["status"] == "failed_runs"
     assert report["handler"] == "command"
+    assert report["verdict"] == "fail"
+
+
+# Handler that misbehaves on every second invocation, tracked via a counter file.
+# argv: <counter path> <fail|hang>
+FLAKY_CODE = (
+    "import pathlib, sys, time; sys.stdin.buffer.read(); p = pathlib.Path(sys.argv[1]); "
+    "n = int(p.read_text()) if p.exists() else 0; p.write_text(str(n + 1)); "
+    "bad = n % 2 == 1; "
+    "time.sleep(30) if bad and sys.argv[2] == 'hang' else None; "
+    "raise SystemExit(3 if bad else 0)"
+)
+
+
+@pytest.mark.parametrize("behaviour", ["fail", "hang"])
+def test_partially_failing_handler_is_counted(tmp_path: Path, behaviour: str) -> None:
+    counter = tmp_path / "counter.txt"
+    stats = bench.measure_cell(
+        [sys.executable, "-I", "-S", "-c", FLAKY_CODE, str(counter), behaviour],
+        "stop",
+        "warm",
+        samples=4,
+        warmup=0,
+        sample_timeout_s=0.5 if behaviour == "hang" else 10.0,
+        cold_method="process",
+        workdir=tmp_path,
+    )
+    completed, failures, timeouts = stats
+    assert len(completed) == 2
+    assert failures == 2
+    assert timeouts == (2 if behaviour == "hang" else 0)
+    cell = bench.summarize(
+        completed, min_samples=2, p99_ceiling_ms=1e9, failures=failures, timeouts=timeouts
+    )
+    assert cell["attempts"] == 4
+    assert cell["status"] == "failed_runs"
+
+
+# Stalling handler that spawns a sleeping child in its process group and writes the
+# child's pid to argv[1] before stalling itself.
+STALL_WITH_CHILD_CODE = (
+    "import pathlib, subprocess, sys, time; sys.stdin.buffer.read(); "
+    "c = subprocess.Popen([sys.executable, '-I', '-S', '-c', 'import time; time.sleep(60)']); "
+    "pathlib.Path(sys.argv[1]).write_text(str(c.pid)); time.sleep(60)"
+)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="process-group kill and pid probing via os.kill are POSIX-only"
+)
+def test_stall_timeout_kills_handler_children(tmp_path: Path) -> None:
+    pid_file = tmp_path / "child.pid"
+    result = bench.run_once(
+        [sys.executable, "-I", "-S", "-c", STALL_WITH_CHILD_CODE, str(pid_file)],
+        bench.mock_payload("stop"),
+        timeout_s=2.0,
+        cwd=tmp_path,
+        env=dict(os.environ),
+    )
+    assert result.timed_out is True
+    assert result.released is True
+    assert pid_file.exists(), "handler did not start its child before the timeout"
+    child = int(pid_file.read_text())
+    # The orphaned child is reaped by init/launchd shortly after SIGKILL. Generous
+    # bound: we only fail if it is still alive after 10 s (it would sleep 60 s).
+    deadline = time.monotonic() + 10
+    while _pid_alive(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    alive = _pid_alive(child)
+    if alive:
+        os.kill(child, 9)
+    assert not alive, "stalled handler's child survived the process-group kill"
 
 
 def test_stall_runs_are_released_and_kept_separate(tmp_path: Path) -> None:
