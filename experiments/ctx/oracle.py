@@ -43,20 +43,18 @@ dropped): added lines refer to the ``after`` file, removed lines to ``before``.
 
 from __future__ import annotations
 
-import os
 import stat
+import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from enum import StrEnum
 from pathlib import Path
 
-from experiments.ctx.fixture_repo import GitError, run_git
+from experiments.ctx.fixture_repo import GitError, hermetic_env, run_git
 
 MAX_FILE_BYTES = 1024 * 1024
 RENAME_THRESHOLD = 0.5
-
-_LEAKY_GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 class SkipReason(StrEnum):
@@ -191,10 +189,6 @@ def normalize_lines(text: str) -> tuple[Line, ...]:
     return tuple(out)
 
 
-def _default_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in _LEAKY_GIT_VARS}
-
-
 def _ls_files(root: Path, env: Mapping[str, str], *extra: str) -> list[str]:
     out = run_git(["ls-files", "-z", "--exclude-standard", *extra], root, env)
     return [p for p in out.split("\0") if p]
@@ -237,11 +231,21 @@ def _classify(path: Path) -> tuple[tuple[Line, ...] | None, SkipReason | None]:
 def snapshot_tree(worktree: Path, env: Mapping[str, str] | None = None) -> TreeSnapshot:
     """Snapshot every eligible file in ``worktree`` (must be the worktree root).
 
-    ``env`` is passed to ``git``; use the fixture's hermetic env in tests.
+    ``env`` is passed to ``git``. When omitted, a throwaway
+    :func:`~experiments.ctx.fixture_repo.hermetic_env` is used, so the ignore
+    set never depends on the machine's user or system git config. Pass the
+    fixture's env to reuse its config directory. Either way ``run_git`` pins
+    ``core.excludesFile`` and ``core.attributesFile`` to empty.
     Raises :class:`ValueError` if ``worktree`` is not a worktree root.
     """
     root = Path(worktree)
-    git_env = _default_env() if env is None else dict(env)
+    if env is None:
+        with tempfile.TemporaryDirectory(prefix="ctx-oracle-") as tmp:
+            return _snapshot(root, hermetic_env(Path(tmp)))
+    return _snapshot(root, dict(env))
+
+
+def _snapshot(root: Path, git_env: Mapping[str, str]) -> TreeSnapshot:
     if run_git(["rev-parse", "--show-cdup"], root, git_env).strip():
         raise ValueError(f"not a worktree root: {root}")
     files: dict[str, tuple[Line, ...]] = {}

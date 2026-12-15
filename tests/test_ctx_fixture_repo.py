@@ -336,3 +336,46 @@ def test_snapshot_requires_worktree_root(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     with pytest.raises(ValueError, match="not a worktree root"):
         snapshot_tree(repo.root / "src", env=repo.env)
+
+
+def _hostile_user_config(home: Path) -> dict[str, str]:
+    """User-level git files that would change results if git read them."""
+    xdg = home / "xdg"
+    for cfg in (xdg / "git", home / ".config" / "git"):
+        cfg.mkdir(parents=True)
+        (cfg / "ignore").write_text("src/new_module.py\nscratch.txt\n", encoding="utf-8")
+        (cfg / "attributes").write_text("* text eol=crlf\n", encoding="utf-8")
+    (home / ".gitconfig").write_text("[core]\n\texcludesFile = ~/.config/git/ignore\n")
+    template = home / "template"
+    (template / "info").mkdir(parents=True)
+    (template / "info" / "exclude").write_text("scratch.txt\n", encoding="utf-8")
+    return {
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "XDG_CONFIG_HOME": str(xdg),
+        "GIT_TEMPLATE_DIR": str(template),
+    }
+
+
+def _observe(base: Path) -> tuple[str, object, object]:
+    repo = create_fixture_repo(base, FixtureState.LINKED_WORKTREE)
+    repo.write("src/new_module.py", "VALUE = 1\n")
+    before = snapshot_tree(repo.root, env=repo.env)
+    repo.write("scratch.txt", "note\n")
+    with_env = compare(before, snapshot_tree(repo.root, env=repo.env))
+    default_env = compare(snapshot_tree(repo.root), snapshot_tree(repo.root))
+    raw = repo.path("README.md").read_bytes()
+    return repo.head() or "", (with_env.files, with_env.skipped, raw), default_env.skipped
+
+
+def test_user_ignore_attributes_and_templates_do_not_leak(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reference = _observe(tmp_path / "ref")
+    for key, value in _hostile_user_config(tmp_path / "home").items():
+        monkeypatch.setenv(key, value)
+    hostile = _observe(tmp_path / "hostile")
+    assert hostile == reference
+    files, skipped, raw = reference[1]
+    assert {c.path for c in files} == {"scratch.txt"}
+    assert skipped == {} and b"\r\n" not in raw

@@ -6,10 +6,17 @@ This module builds them with the ``git`` CLI only.
 
 Hermeticity
     Every command runs with :func:`hermetic_env`: inherited ``GIT_*`` variables
-    are dropped, ``GIT_CONFIG_GLOBAL`` points at an empty file inside the fixture
-    base directory, ``GIT_CONFIG_NOSYSTEM=1`` disables the system config, and
-    author, committer and dates are fixed. Commits are therefore reproducible
-    and no user hook, signing key or excludes file can leak in.
+    that redirect the repository, config or templates are dropped,
+    ``GIT_CONFIG_GLOBAL`` points at an empty file inside the fixture base
+    directory, ``GIT_CONFIG_NOSYSTEM=1`` disables the system config, and author,
+    committer and dates are fixed. ``GIT_CONFIG_GLOBAL`` alone does not stop git
+    reading its *default* ``core.excludesFile`` and ``core.attributesFile``
+    (``$XDG_CONFIG_HOME/git/ignore`` or ``~/.config/git/ignore``, and
+    ``.../git/attributes``), so :func:`run_git` also passes
+    ``-c core.excludesFile= -c core.attributesFile=`` on every call, and
+    ``git init`` gets ``--template=`` so no template hooks are copied. Commits
+    are therefore reproducible, and no user config, ignore file, attributes
+    file, template, hook or signing key can leak in.
 
 API
     ``create_fixture_repo(base, state, files=None) -> FixtureRepo``
@@ -52,6 +59,8 @@ _LEAKY_GIT_VARS = (
     "GIT_CONFIG",
     "GIT_CONFIG_PARAMETERS",
     "GIT_CONFIG_COUNT",
+    "GIT_TEMPLATE_DIR",
+    "GIT_EXEC_PATH",
 )
 
 # Pinned per-command settings so platform defaults do not change content or output.
@@ -68,6 +77,11 @@ _GIT_FLAGS = (
     "commit.gpgsign=false",
     "-c",
     "tag.gpgsign=false",
+    # Empty values override git's XDG defaults, which GIT_CONFIG_GLOBAL does not cover.
+    "-c",
+    "core.excludesFile=",
+    "-c",
+    "core.attributesFile=",
 )
 
 DEFAULT_FILES: Mapping[str, str] = {
@@ -240,7 +254,7 @@ def create_fixture_repo(
     env = hermetic_env(base / ".fixture-git-config")
     main = base / "repo"
     main.mkdir(parents=True, exist_ok=False)
-    run_git(["init", "-q", str(main)], base, env)
+    run_git(["init", "-q", "--template=", str(main)], base, env)
     repo = FixtureRepo(root=main, env=env, state=state)
     baseline = DEFAULT_FILES if files is None else files
     for rel, text in baseline.items():
