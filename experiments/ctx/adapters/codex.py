@@ -14,11 +14,16 @@ Every payload fact here comes from an extracted summary of the Codex hooks page
   ``*** Move to:`` headers. P5 confirms the exact grammar.
 - SubagentStart/SubagentStop carry ``agent_id`` and ``agent_type`` and reuse the
   parent ``session_id``. ``agent_id`` on tool events is undocumented (P4).
+- Codex has no tool-failure event. A PostToolUse whose ``tool_response``
+  reports failure (see :func:`tool_response_is_error`) becomes
+  ``EventKind.TOOL_FAILURE`` with ``is_error=True``, matching Claude's
+  ``PostToolUseFailure``. The field names are hypotheses for P5/P6.
 - A rewrite is PreToolUse ``hookSpecificOutput`` with
   ``permissionDecision: "allow"`` and ``updatedInput``; Codex rejects
   ``updatedInput`` without allow.
 
-The adapter never invents IDs: absent ``turn_id`` stays ``None`` and absent
+The adapter never invents IDs: absent or empty ``turn_id``/``tool_use_id`` become
+``None`` (as in the Claude adapter) and absent
 ``session_id``/``agent_id`` stay empty strings.
 """
 
@@ -72,6 +77,15 @@ class PatchOp:
     move_to: str | None = None
 
 
+def split_patch_lines(text: str) -> list[str]:
+    """Split on ``\n`` only, dropping one trailing ``\r`` per line.
+
+    ``str.splitlines`` also splits on ``\x0b``, ``\x0c``, ``\x1c``-``\x1e``,
+    ``\x85``, U+2028 and U+2029, which would let a hunk body forge a header.
+    """
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
 def parse_patch(text: str) -> tuple[PatchOp, ...]:
     """Parse ``apply_patch`` headers from ``text`` into ordered operations.
 
@@ -80,8 +94,7 @@ def parse_patch(text: str) -> tuple[PatchOp, ...]:
     collide with ``*** `` headers. Unknown ``*** `` lines are skipped.
     """
     ops: list[PatchOp] = []
-    for raw_line in text.splitlines():
-        line = raw_line.rstrip("\r")
+    for line in split_patch_lines(text):
         header = _FILE_HEADER_RE.match(line)
         if header:
             ops.append(PatchOp(action=header.group(1).lower(), path=header.group(2).strip()))
@@ -120,7 +133,7 @@ def is_patch_command(tool_name: str | None, command: str | None) -> bool:
         return False
     if tool_name in PATCH_TOOL_NAMES:
         return True
-    return any(line.rstrip("\r") == PATCH_BEGIN for line in command.splitlines())
+    return any(line == PATCH_BEGIN for line in split_patch_lines(command))
 
 
 def affected_paths(event: Event) -> list[str]:
@@ -134,6 +147,30 @@ def affected_paths(event: Event) -> list[str]:
     if not is_patch_command(event.tool_name, event.command):
         return []
     return patch_paths(event.command or "")
+
+
+#: Hypothesized ``tool_response`` fields signalling failure (unverified; P5/P6
+#: capture the real shape). Exit codes must be non-zero ints (bools ignored).
+EXIT_CODE_FIELDS: tuple[str, ...] = ("exit_code", "exitCode", "exit_status")
+ERROR_FIELDS: tuple[str, ...] = ("error", "is_error")
+
+
+def tool_response_is_error(response: Any) -> bool:
+    """Return True when a PostToolUse ``tool_response`` reports a failure.
+
+    True for a non-zero integer in :data:`EXIT_CODE_FIELDS`, a truthy value in
+    :data:`ERROR_FIELDS`, or ``success: false``. Anything else, including a
+    missing or non-object response, is not an error.
+    """
+    if not isinstance(response, Mapping):
+        return False
+    for key in EXIT_CODE_FIELDS:
+        value = response.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+            return True
+    if any(response.get(key) for key in ERROR_FIELDS):
+        return True
+    return response.get("success") is False
 
 
 def _opt_str(payload: Mapping[str, Any], key: str) -> str | None:
@@ -190,22 +227,29 @@ class CodexAdapter(BaseAdapter):
             if len(paths) == 1:
                 file_path = paths[0]
 
+        is_error = kind is EventKind.POST_TOOL and tool_response_is_error(
+            payload.get("tool_response")
+        )
+        if is_error:
+            kind = EventKind.TOOL_FAILURE
+
         return Event(
             harness=HARNESS,
             kind=kind,
             raw_event_name=raw_name,
             worktree=_opt_str(payload, "cwd") or "",
             session_id=_opt_str(payload, "session_id") or "",
-            turn_id=_opt_str(payload, "turn_id"),
+            turn_id=_opt_str(payload, "turn_id") or None,
             agent_id=_opt_str(payload, "agent_id") or "",
             agent_type=_opt_str(payload, "agent_type") or "",
             tool_name=tool_name,
-            tool_use_id=_opt_str(payload, "tool_use_id"),
+            tool_use_id=_opt_str(payload, "tool_use_id") or None,
             tool_input=tool_input,
             file_path=file_path,
             command=command,
             prompt=_opt_str(payload, "prompt"),
             stop_hook_active=_opt_bool(payload, "stop_hook_active"),
+            is_error=is_error,
             raw=dict(payload),
         )
 
@@ -252,6 +296,8 @@ __all__ = [
     "CodexAdapter",
     "PatchOp",
     "affected_paths",
+    "split_patch_lines",
+    "tool_response_is_error",
     "is_patch_command",
     "parse_patch",
     "patch_paths",

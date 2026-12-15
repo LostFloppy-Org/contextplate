@@ -72,13 +72,12 @@ def mock_payload(event: str, **fields: Any) -> dict[str, Any]:
 
 def mock_tool(event: str, tool_name: str, command: str, **fields: Any) -> dict[str, Any]:
     """Return a MOCK Codex tool-event payload."""
+    defaults = {"turn_id": "mock-turn-1", "tool_use_id": "mock-call-1"}
     return mock_payload(
         event,
-        turn_id="mock-turn-1",
         tool_name=tool_name,
-        tool_use_id="mock-call-1",
         tool_input={"command": command},
-        **fields,
+        **{**defaults, **fields},
     )
 
 
@@ -420,7 +419,7 @@ def test_prepare_writes_hooks_only_inside_disposable_repo(tmp_path: Path) -> Non
     written = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     assert written == [
         probe.MARKER_NAME,
-        "captures/.salt",
+        probe.SALT_NAME,
         "repo/.codex/hooks.json",
     ]
     config = json.loads(layout.hooks_path.read_text(encoding="utf-8"))
@@ -525,7 +524,7 @@ def test_sanitizer_replaces_prompt_paths_output_and_ids() -> None:
     assert clean["prompt"] == probe.PLACEHOLDER_PROMPT
     assert clean["tool_response"] == probe.PLACEHOLDER_OUTPUT
     assert clean["tool_input"]["command"] == probe.PLACEHOLDER_COMMAND
-    assert clean["session_id"].startswith("<session_id:")
+    assert clean["session_id"].startswith("<id:")
     assert clean["cwd"].startswith("<path:")
     assert set(clean) == set(raw)  # field names preserved
 
@@ -623,7 +622,7 @@ def test_sanitizer_rejects_short_salt() -> None:
 def test_capture_writes_only_sanitized_records(tmp_path: Path) -> None:
     layout = probe.prepare(tmp_path / "root", python="python3")
     raw = json.dumps(mock_payload("UserPromptSubmit", turn_id="t", prompt="mock secret prompt"))
-    record = probe.capture(raw, layout.captures, now_ms=1234)
+    record = probe.capture(raw, layout.captures, layout.salt, now_ms=1234)
     assert record["captured_at_ms"] == 1234
     saved = (layout.captures / probe.EVENTS_NAME).read_text(encoding="utf-8")
     assert "mock secret prompt" not in saved
@@ -636,7 +635,8 @@ def test_capture_cli_fails_open_and_logs_error_type_only(
 ) -> None:
     out = tmp_path / "captures"  # no salt: capture must fail open
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"prompt": "mock secret prompt"}'))
-    assert probe.main(["capture", "--out", str(out)]) == 0
+    salt = tmp_path / probe.SALT_NAME
+    assert probe.main(["capture", "--out", str(out), "--salt", str(salt)]) == 0
     assert capsys.readouterr().out == ""
     errors = (out / probe.ERRORS_NAME).read_text(encoding="utf-8")
     assert json.loads(errors)["error"] == "ProbeError"
@@ -648,7 +648,16 @@ def test_capture_script_runs_isolated_as_hook(tmp_path: Path) -> None:
     layout = probe.prepare(tmp_path / "root", python=sys.executable)
     payload = json.dumps(mock_tool("PreToolUse", "apply_patch", MOCK_PATCH_SINGLE))
     result = subprocess.run(
-        [sys.executable, "-I", str(PROBE_SCRIPT), "capture", "--out", str(layout.captures)],
+        [
+            sys.executable,
+            "-I",
+            str(PROBE_SCRIPT),
+            "capture",
+            "--out",
+            str(layout.captures),
+            "--salt",
+            str(layout.salt),
+        ],
         input=payload,
         capture_output=True,
         text=True,
@@ -662,3 +671,119 @@ def test_capture_script_runs_isolated_as_hook(tmp_path: Path) -> None:
     event = json.loads(line)["event"]
     assert event["tool_name"] == "apply_patch"
     assert "src/a.py" not in event["tool_input"]["command"]
+
+
+# ---------------------------------------------------------------------------
+# Review fixes
+# ---------------------------------------------------------------------------
+
+
+def test_empty_turn_and_tool_use_ids_become_none() -> None:
+    event = codex.ADAPTER.parse_event(
+        mock_tool("PreToolUse", "Bash", "ls", turn_id="", tool_use_id="")  # MOCK
+    )
+    assert event.turn_id is None
+    assert event.tool_use_id is None
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"exit_code": 1},
+        {"exitCode": 2},
+        {"exit_status": -1},
+        {"error": "mock failure"},
+        {"is_error": True},
+        {"success": False},
+    ],
+)
+def test_post_tool_error_response_is_tool_failure(response: dict[str, Any]) -> None:
+    event = codex.ADAPTER.parse_event(
+        mock_tool("PostToolUse", "Bash", "false", tool_response=response)  # MOCK
+    )
+    assert event.is_error is True
+    assert event.kind is EventKind.TOOL_FAILURE
+    assert event.is_tool_event
+    assert event.raw_event_name == "PostToolUse"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        None,
+        "mock plain output",
+        {"exit_code": 0, "output": "mock"},
+        {"exit_code": True},
+        {"exit_code": "1"},
+        {"error": ""},
+        {"error": None, "success": True},
+    ],
+)
+def test_post_tool_without_error_stays_post_tool(response: Any) -> None:
+    fields = {} if response is None else {"tool_response": response}
+    event = codex.ADAPTER.parse_event(mock_tool("PostToolUse", "Bash", "true", **fields))  # MOCK
+    assert event.is_error is False
+    assert event.kind is EventKind.POST_TOOL
+
+
+def test_error_response_on_pre_tool_is_ignored() -> None:
+    event = codex.ADAPTER.parse_event(
+        mock_tool("PreToolUse", "Bash", "ls", tool_response={"exit_code": 1})  # MOCK
+    )
+    assert event.is_error is False
+    assert event.kind is EventKind.PRE_TOOL
+
+
+def test_sanitizer_ids_share_one_namespace() -> None:
+    clean = probe.Sanitizer(SALT).sanitize(
+        {  # MOCK
+            "session_id": "mock-thread-1",
+            "parent_session_id": "mock-thread-1",
+            "thread_id": "mock-thread-1",
+            "agent_id": "mock-agent-1",
+        }
+    )
+    assert clean["session_id"] == clean["parent_session_id"] == clean["thread_id"]
+    assert clean["session_id"].startswith("<id:")
+    assert clean["agent_id"] != clean["session_id"]
+
+
+def test_salt_lives_outside_captures_and_is_not_exported(tmp_path: Path) -> None:
+    layout = probe.prepare(tmp_path / "root", python="python3")
+    assert layout.salt.parent == layout.root
+    assert not (layout.captures / probe.SALT_NAME).exists()
+    if os.name != "nt":
+        assert layout.salt.stat().st_mode & 0o777 == 0o600
+    hook_command = json.loads(layout.hooks_path.read_text(encoding="utf-8"))["hooks"]["Stop"][0]
+    assert str(layout.salt) in hook_command["hooks"][0]["command"]
+
+    probe.capture(json.dumps(mock_payload("Stop")), layout.captures, layout.salt)  # MOCK
+    (layout.captures / probe.SALT_NAME).write_text("00" * 32, encoding="utf-8")
+    (layout.captures / ".hidden").write_text("x", encoding="utf-8")
+    exported = [p.name for p in probe.export_files(layout.captures)]
+    assert exported == [probe.EVENTS_NAME]
+
+
+def test_capture_refuses_salt_inside_captures(tmp_path: Path) -> None:
+    out = tmp_path / "captures"
+    out.mkdir()
+    salt = out / probe.SALT_NAME
+    salt.write_text("00" * 32, encoding="utf-8")
+    with pytest.raises(probe.ProbeError, match="outside"):
+        probe.capture(json.dumps(mock_payload("Stop")), out, salt)  # MOCK
+    assert not (out / probe.EVENTS_NAME).exists()
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x85"])
+def test_unicode_line_separator_in_body_cannot_forge_header(sep: str) -> None:
+    # MOCK patch: an added line embeds a separator followed by a fake header.
+    text = (
+        "*** Begin Patch\n*** Add File: src/real.py\n"
+        f"+x = 1{sep}*** Delete File: src/forged.py\n*** End Patch\n"
+    )
+    assert codex.patch_paths(text) == ["src/real.py"]
+    sanitizer = probe.Sanitizer(SALT)
+    clean = sanitizer.command(text)
+    assert sanitizer.pseudonym("path", "src/forged.py") not in clean
+    assert clean.split("\n")[2] == "+<line>"
+    assert codex.split_patch_lines(text) == probe.split_patch_lines(text)

@@ -5,7 +5,7 @@ with ``python -I`` (isolated mode: no cwd or script dir on ``sys.path``)::
 
     python experiments/ctx/probes/codex.py plan --root <empty dir>
     python experiments/ctx/probes/codex.py prepare --root <empty dir>
-    python experiments/ctx/probes/codex.py capture --out <root>/captures   # hook entry
+    python experiments/ctx/probes/codex.py capture --out <root>/captures --salt <root>/.salt
     python experiments/ctx/probes/codex.py run --root <dir> --live --approved-scope <text>
 
 Safety rules (spec section 5 and the issue):
@@ -22,7 +22,8 @@ Safety rules (spec section 5 and the issue):
   issue (#32) refuses even then: live execution belongs to the live-probe issue.
 
 This module is standard library only and imports nothing from ``experiments``
-so it runs without the package on ``sys.path``. Its patch header regexes mirror
+so it runs without the package on ``sys.path``. Its patch header regexes and
+``split_patch_lines`` mirror
 ``experiments/ctx/adapters/codex.py``; ``tests/test_ctx_adapter_codex.py``
 checks both against the same mock patches.
 
@@ -295,6 +296,11 @@ class ProbeLayout:
     def captures(self) -> Path:
         return self.root / "captures"
 
+    @property
+    def salt(self) -> Path:
+        """HMAC salt, kept in the root, outside ``captures/``, mode 0600."""
+        return self.root / SALT_NAME
+
 
 def _join_command(argv: Sequence[str]) -> str:
     if os.name == "nt":
@@ -302,9 +308,18 @@ def _join_command(argv: Sequence[str]) -> str:
     return shlex.join(argv)
 
 
-def capture_command(python: str, script: Path, out_dir: Path) -> str:
+def capture_command(python: str, script: Path, out_dir: Path, salt_path: Path) -> str:
     """Return the hook command line that runs ``capture`` in isolated mode."""
-    argv = [python, "-I", str(script), "capture", "--out", str(out_dir)]
+    argv = [
+        python,
+        "-I",
+        str(script),
+        "capture",
+        "--out",
+        str(out_dir),
+        "--salt",
+        str(salt_path),
+    ]
     assert_no_bypass(argv)
     return _join_command(argv)
 
@@ -328,6 +343,7 @@ def build_plan(root: Path, python: str | None = None, script: Path | None = None
         python or sys.executable,
         (script or Path(__file__)).resolve(),
         layout.captures,
+        layout.salt,
     )
     setup = [
         f"python {Path(__file__).name} prepare --root {layout.root}",
@@ -392,8 +408,7 @@ def prepare(root: Path, python: str | None = None) -> ProbeLayout:
     layout.marker.write_text("ctx probe root; safe to delete\n", encoding="utf-8")
     layout.repo.mkdir()
     layout.captures.mkdir()
-    salt_path = layout.captures / SALT_NAME
-    fd = os.open(salt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd = os.open(layout.salt, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(secrets.token_hex(32))
     plan = build_plan(root, python=python)
@@ -443,6 +458,13 @@ _HEX_RUN_RE = re.compile(r"[0-9a-fA-F]{32,}")
 # Mirrors experiments/ctx/adapters/codex.py; keep in step (tested).
 _FILE_HEADER_RE = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+)$")
 _MOVE_HEADER_RE = re.compile(r"^\*\*\* Move to: (.+)$")
+
+
+def split_patch_lines(text: str) -> list[str]:
+    """Split on ``\n`` only, dropping one trailing ``\r`` (mirrors the adapter)."""
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
 _VERBATIM_PATCH_LINES = frozenset({"*** Begin Patch", "*** End Patch", "*** End of File"})
 
 
@@ -450,8 +472,9 @@ class Sanitizer:
     """Replace sensitive values in a hook payload with placeholders.
 
     Keys (field names), booleans, numbers and short enum-like values of
-    :data:`KEEP_KEYS` survive. IDs and paths become ``<kind:hash>`` pseudonyms
-    keyed by a secret salt, so equality is preserved without the value. Patch
+    :data:`KEEP_KEYS` survive. IDs and paths become ``<id:hash>`` and
+    ``<path:hash>`` pseudonyms keyed by a secret salt. All ID fields share one
+    namespace, so the same value under ``session_id`` and ``thread_id`` matches. Patch
     commands keep their header grammar with paths pseudonymized and line
     content dropped. Everything else becomes a placeholder.
     """
@@ -494,7 +517,7 @@ class Sanitizer:
 
     def _string(self, value: str, key: str) -> str:
         if key in ID_KEYS:
-            return self.pseudonym(key, value)
+            return self.pseudonym("id", value)
         if key in PATH_KEYS:
             return self.pseudonym("path", value)
         if key in PROMPT_KEYS:
@@ -511,19 +534,17 @@ class Sanitizer:
         Patch text keeps its grammar for P5; any other command becomes
         :data:`PLACEHOLDER_COMMAND`, so injected capabilities never survive.
         """
-        lines = text.splitlines()
+        lines = split_patch_lines(text)
         is_patch = any(
-            line.rstrip("\r") in _VERBATIM_PATCH_LINES
-            or _FILE_HEADER_RE.match(line.rstrip("\r"))
-            or _MOVE_HEADER_RE.match(line.rstrip("\r"))
+            line in _VERBATIM_PATCH_LINES
+            or _FILE_HEADER_RE.match(line)
+            or _MOVE_HEADER_RE.match(line)
             for line in lines
         )
         if not is_patch:
             return PLACEHOLDER_COMMAND
         newline = "\r\n" if "\r\n" in text else "\n"
-        out = [self._patch_line(line.rstrip("\r")) for line in lines]
-        trailing = newline if text.endswith(("\n", "\r")) else ""
-        return newline.join(out) + trailing
+        return newline.join(self._patch_line(line) for line in lines)
 
     def _patch_line(self, line: str) -> str:
         if line in _VERBATIM_PATCH_LINES:
@@ -543,13 +564,37 @@ class Sanitizer:
         return "" if not line else "<line>"
 
 
-def _load_salt(out_dir: Path) -> bytes:
-    salt_path = out_dir / SALT_NAME
+def _load_salt(salt_path: Path, out_dir: Path) -> bytes:
+    _refuse_salt_inside(salt_path, out_dir)
     try:
         text = salt_path.read_text(encoding="utf-8").strip()
     except FileNotFoundError as exc:
         raise ProbeError("Capture salt missing; run prepare first") from exc
     return bytes.fromhex(text)
+
+
+def _refuse_salt_inside(salt_path: Path, out_dir: Path) -> None:
+    salt_resolved = salt_path.resolve()
+    if out_dir.resolve() in salt_resolved.parents:
+        raise ProbeError("Capture salt must live outside the captures directory")
+
+
+def export_files(out_dir: Path) -> list[Path]:
+    """Return capture files safe to export: regular files, no salt, no dotfiles.
+
+    The salt normally lives outside ``captures/``; this filter is a second
+    guard for any report or fixture export.
+    """
+    if not out_dir.is_dir():
+        return []
+    return sorted(
+        path
+        for path in out_dir.iterdir()
+        if path.is_file()
+        and not path.is_symlink()
+        and path.name != SALT_NAME
+        and not path.name.startswith(".")
+    )
 
 
 def _append_jsonl(path: Path, record: Mapping[str, Any]) -> None:
@@ -558,7 +603,7 @@ def _append_jsonl(path: Path, record: Mapping[str, Any]) -> None:
         handle.write(line)
 
 
-def capture(raw: str, out_dir: Path, now_ms: int | None = None) -> dict[str, Any]:
+def capture(raw: str, out_dir: Path, salt_path: Path, now_ms: int | None = None) -> dict[str, Any]:
     """Sanitize one raw hook payload and append it to ``events.jsonl``.
 
     Returns the sanitized record. Raw input is never written.
@@ -567,7 +612,7 @@ def capture(raw: str, out_dir: Path, now_ms: int | None = None) -> dict[str, Any
     decoded = json.loads(raw)
     if not isinstance(decoded, dict):
         raise ProbeError("Hook payload must be a JSON object")
-    sanitizer = Sanitizer(_load_salt(out_dir))
+    sanitizer = Sanitizer(_load_salt(salt_path, out_dir))
     record = {"captured_at_ms": stamp, "event": sanitizer.sanitize(decoded)}
     _append_jsonl(out_dir / EVENTS_NAME, record)
     return record
@@ -595,6 +640,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     cap = sub.add_parser("capture", help="Hook entry: sanitize stdin and append to events.jsonl.")
     cap.add_argument("--out", type=Path, required=True)
+    cap.add_argument("--salt", type=Path, required=True, help="Salt file outside --out.")
 
     run = sub.add_parser("run", help="Dry run by default. Live runs need explicit approval.")
     run.add_argument("--root", type=Path, required=True)
@@ -604,11 +650,11 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_capture(out_dir: Path) -> int:
+def _run_capture(out_dir: Path, salt_path: Path) -> int:
     # Fail open: a hook error must never block Codex. Record only the error
     # type, never its message, because the message may echo payload content.
     try:
-        capture(sys.stdin.read(), out_dir)
+        capture(sys.stdin.read(), out_dir, salt_path)
     except Exception as exc:  # logged below; the hook must not fail
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -624,7 +670,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         if args.action == "capture":
-            return _run_capture(args.out)
+            return _run_capture(args.out, args.salt)
         if args.action == "prepare":
             layout = prepare(args.root, python=args.python)
             print(f"Prepared disposable probe root. Hook config: {layout.hooks_path}")
