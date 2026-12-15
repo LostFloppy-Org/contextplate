@@ -8,6 +8,7 @@ which ``_unmock`` strips before parsing, and its constant name starts with ``MOC
 from __future__ import annotations
 
 import copy
+import io
 import json
 import subprocess
 import sys
@@ -124,8 +125,14 @@ MOCK_SUBAGENT_STOP = {
     "stop_hook_active": False,
     "agent_transcript_path": "/mock/home/.claude/projects/mock/subagents/a.jsonl",
 }
-MOCK_INTERRUPT = {**_COMMON, "hook_event_name": "Interrupt", "prompt_id": "mock-prompt-1"}
-MOCK_SESSION_END = {**_COMMON, "hook_event_name": "SessionEnd", "reason": "exit"}
+MOCK_INTERRUPT = {
+    **_COMMON,
+    "hook_event_name": "Interrupt",
+    "prompt_id": "mock-prompt-1",
+    "source": "user",
+    "reason": "stop",
+}
+MOCK_SESSION_END = {**_COMMON, "hook_event_name": "SessionEnd", "reason": "prompt_input_exit"}
 
 ALL_MOCKS: dict[str, dict[str, Any]] = {
     name: value for name, value in globals().items() if name.startswith("MOCK_")
@@ -215,7 +222,7 @@ def test_event_map_covers_every_subscribed_event() -> None:
         "SessionEnd",
     }
     assert set(EVENT_KINDS) == expected
-    assert set(probe.DOCUMENTED_EVENTS) | set(probe.UNDOCUMENTED_EVENTS) == expected
+    assert set(probe.DOCUMENTED_EVENTS) == expected
 
 
 @pytest.mark.parametrize("name", ["Notification", "PreCompact", "", "pretooluse"])
@@ -440,7 +447,7 @@ def test_hook_settings_shape() -> None:
     settings = probe.build_hook_settings("/mock/launcher")
     hooks = settings["hooks"]
     assert set(hooks) == set(probe.DOCUMENTED_EVENTS)
-    assert "Interrupt" not in hooks
+    assert "Interrupt" in hooks
     for groups in hooks.values():
         (group,) = groups
         assert "matcher" not in group
@@ -452,8 +459,13 @@ def test_hook_settings_shape() -> None:
         }
         assert "async" not in handler
 
-    with_interrupt = probe.build_hook_settings("/mock/launcher", include_undocumented=True)
-    assert "Interrupt" in with_interrupt["hooks"]
+    with_capture = probe.build_hook_settings("/mock/launcher", capture="mock-capture")
+    for groups in with_capture["hooks"].values():
+        (group,) = groups
+        assert [h["command"] for h in group["hooks"]] == [
+            "/mock/launcher hook --harness claude",
+            "mock-capture",
+        ]
 
 
 @pytest.mark.parametrize("launcher", ["", "/a b/ctx", "/ctx;rm", "/ctx|x", "$(x)", "/ctx>out"])
@@ -707,3 +719,107 @@ def test_cli_sanitize_needs_out(tmp_path: Path, no_subprocess: None) -> None:
     raw = tmp_path / "raw.json"
     raw.write_text(json.dumps(_unmock(MOCK_STOP)), encoding="utf-8")
     assert probe.main(["--sanitize", str(raw)]) == 2
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: reason enums, exclusive temp file, capture-time sanitizing
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("reason", ["stop", "permission_denied", "rate_limit", "prompt_input_exit"])
+def test_sanitizer_keeps_known_reason_enums(reason: str) -> None:
+    out = probe.Sanitizer().sanitize({"hook_event_name": "Interrupt", "reason": reason})
+    assert out["reason"] == reason
+    assert probe.find_leaks(out) == []
+
+
+def test_sanitizer_redacts_free_text_reason() -> None:
+    out = probe.Sanitizer().sanitize({"reason": "Record a rationale for /mock/a.py"})
+    assert out["reason"] == probe.PROMPT
+    assert probe.find_leaks({"reason": "free text"}) == ["$.reason"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_write_hook_config_refuses_symlinked_tmp(tmp_path: Path) -> None:
+    repo = probe.prepare_disposable_repo(tmp_path)
+    (repo / ".claude").mkdir()
+    victim = tmp_path / "victim.txt"
+    victim.write_text("original", encoding="utf-8")
+    (repo / ".claude" / "settings.local.json.tmp").symlink_to(victim)
+    with pytest.raises(FileExistsError):
+        probe.write_hook_config(repo, {"hooks": {}})
+    assert victim.read_text(encoding="utf-8") == "original"
+    assert not (repo / ".claude" / "settings.local.json").exists()
+
+
+def test_prepare_capture_dir_needs_marker_and_writes_salt(tmp_path: Path) -> None:
+    with pytest.raises(probe.ProbeError, match="not a disposable"):
+        probe.prepare_capture_dir(tmp_path)
+    repo = probe.prepare_disposable_repo(tmp_path)
+    out = probe.prepare_capture_dir(repo)
+    assert out == repo.resolve() / probe.CAPTURE_DIRNAME
+    assert len(bytes.fromhex((out / probe.SALT_NAME).read_text(encoding="utf-8"))) == 32
+    with pytest.raises(FileExistsError):
+        probe.prepare_capture_dir(repo)
+
+
+def test_capture_sanitizes_before_writing(tmp_path: Path) -> None:
+    out = probe.prepare_capture_dir(probe.prepare_disposable_repo(tmp_path))
+    for mock in (MOCK_PROMPT, MOCK_PRE_EDIT, MOCK_STOP, MOCK_INTERRUPT):
+        probe.capture(json.dumps(_unmock(mock)), out, now_ms=1)
+
+    text = (out / probe.EVENTS_NAME).read_text(encoding="utf-8")
+    for raw in ("Synthetic prompt text", "/mock/", "mock-session-1", "mock-prompt-1", "x = 1"):
+        assert raw not in text
+    records = [json.loads(line) for line in text.splitlines()]
+    events = [r["event"] for r in records]
+    assert [e["hook_event_name"] for e in events] == [
+        "UserPromptSubmit",
+        "PreToolUse",
+        "Stop",
+        "Interrupt",
+    ]
+    # Pseudonyms match across separate capture calls (separate hook processes).
+    assert len({e["session_id"] for e in events}) == 1
+    assert events[0]["prompt_id"] == events[1]["prompt_id"] == events[3]["prompt_id"]
+    assert events[3]["reason"] == "stop"
+    assert events[3]["source"] == "user"
+    assert all(r["captured_at_ms"] == 1 for r in records)
+    assert probe.find_leaks(events) == []
+
+
+def test_capture_hook_fails_open_and_logs_only_error_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = probe.prepare_capture_dir(probe.prepare_disposable_repo(tmp_path))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("not json /mock/secret"))
+    assert probe.main(["--capture", "--out", str(out)]) == 0
+    assert not (out / probe.EVENTS_NAME).exists()
+    errors = (out / probe.ERRORS_NAME).read_text(encoding="utf-8")
+    assert "JSONDecodeError" in errors
+    assert "/mock/secret" not in errors
+    assert capsys.readouterr().out == ""
+
+
+def test_capture_refuses_without_salt(tmp_path: Path) -> None:
+    with pytest.raises(probe.ProbeError, match="salt"):
+        probe.capture(json.dumps(_unmock(MOCK_STOP)), tmp_path)
+    assert not (tmp_path / probe.EVENTS_NAME).exists()
+
+
+def test_capture_command_runs_this_file_isolated(tmp_path: Path) -> None:
+    cmd = probe.capture_command(tmp_path / "caps", python="/mock/python")
+    assert cmd.startswith("/mock/python -I ")
+    assert "--capture --out" in cmd
+    assert Path(probe.__file__).name in cmd
+
+
+def test_cli_write_config_wires_sanitizing_capture(tmp_path: Path, no_subprocess: None) -> None:
+    repo = probe.prepare_disposable_repo(tmp_path)
+    launcher = tmp_path / "ctx-launcher"
+    assert probe.main(["--repo", str(repo), "--write-config", "--launcher", str(launcher)]) == 0
+    settings = json.loads((repo / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+    handlers = settings["hooks"]["Interrupt"][0]["hooks"]
+    assert len(handlers) == 2
+    assert "--capture" in handlers[1]["command"]
+    assert (repo / probe.CAPTURE_DIRNAME / probe.SALT_NAME).is_file()

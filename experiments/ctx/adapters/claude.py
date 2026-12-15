@@ -25,8 +25,8 @@ from experiments.ctx.events import DecisionKind, Event, EventKind, HookOutput
 
 HARNESS = "claude"
 
-#: Claude Code ``hook_event_name`` to canonical kind. ``Interrupt`` is listed in the
-#: M1 spec but absent from the documented event list; P6 must confirm it fires.
+#: Claude Code ``hook_event_name`` to canonical kind. ``Interrupt`` is documented
+#: (fires on Esc; matcher on ``source``: user, session or system); P6 confirms it.
 EVENT_KINDS: dict[str, EventKind] = {
     "SessionStart": EventKind.SESSION_START,
     "SessionEnd": EventKind.SESSION_END,

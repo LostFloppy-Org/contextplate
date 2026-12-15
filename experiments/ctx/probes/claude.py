@@ -8,7 +8,9 @@ session is short. It never launches a harness:
   ``.claude/settings.local.json``. It refuses any directory that lacks the
   disposable marker, so user and shared project settings are never touched.
 - ``Sanitizer`` replaces prompts, paths, tool output and capabilities with
-  placeholders, and ``save_sanitized`` refuses to write anything that still leaks.
+  placeholders. The ``--capture`` hook entry sanitizes each payload in memory
+  before appending it, so raw payloads never reach disk; ``save_sanitized``
+  likewise refuses to write anything that still leaks.
 - ``main`` refuses ``--live`` unless ``--approved-scope`` is given, and even then
   stops: the live runner belongs to the live-probe issue, not this one.
 
@@ -18,11 +20,17 @@ Run as ``python -m experiments.ctx.probes.claude --help``.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
+import shlex
+import subprocess
 import sys
-from collections.abc import Iterable, Sequence
+import time
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -44,12 +52,15 @@ DOCUMENTED_EVENTS: tuple[str, ...] = (
     "StopFailure",
     "SubagentStart",
     "SubagentStop",
+    "Interrupt",
     "SessionEnd",
 )
 
-#: In the M1 spec but not in the documented event list. An unknown key could make
-#: Claude Code reject the whole settings file, so it is opt-in (P6 second pass).
-UNDOCUMENTED_EVENTS: tuple[str, ...] = ("Interrupt",)
+#: Default capture directory inside the disposable repository, and its files.
+CAPTURE_DIRNAME = ".ctx-probe-captures"
+SALT_NAME = "salt.hex"
+EVENTS_NAME = "events.jsonl"
+ERRORS_NAME = "errors.jsonl"
 
 
 class ProbeError(Exception):
@@ -135,7 +146,7 @@ PROBES: tuple[Probe, ...] = (
         "What fires after Esc, an API error and a background task?",
         (
             "Press Esc mid-tool; force an API error; start a background Bash task.",
-            "Second pass: rerun with --include-undocumented to subscribe to Interrupt.",
+            "Compare Interrupt (source user/session/system) with StopFailure and Stop.",
         ),
         ("events_after_esc", "events_after_api_error", "events_after_background_task"),
         "Close stale turns at the next prompt.",
@@ -198,37 +209,51 @@ def _check_launcher(launcher: str) -> str:
     return launcher
 
 
+def capture_command(out_dir: Path, python: str | None = None) -> str:
+    """Return the hook command that sanitizes stdin into ``out_dir`` (see ``capture``).
+
+    Runs this file directly in isolated mode (``-I``); it imports only the
+    standard library, so it does not depend on the hook's working directory.
+    """
+    argv = [python or sys.executable, "-I", str(Path(__file__).resolve()), "--capture"]
+    argv += ["--out", str(out_dir)]
+    return subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
+
+
 def build_hook_settings(
     launcher: str = LAUNCHER_PLACEHOLDER,
     *,
-    include_undocumented: bool = False,
+    capture: str | None = None,
     timeout_s: int = HOOK_TIMEOUT_S,
 ) -> dict[str, Any]:
     """Return a Claude Code settings object that routes every probed event to ``launcher``.
 
-    Hooks are synchronous (no ``async``) because state-changing hooks must be.
-    No ``matcher`` is set, so tool events fire for every tool.
+    When ``capture`` is given (see :func:`capture_command`), each event also runs
+    that sanitizing capture hook, so raw payloads never reach disk. Hooks are
+    synchronous (no ``async``) because state-changing hooks must be. No
+    ``matcher`` is set, so tool events fire for every tool.
     """
-    command = f"{_check_launcher(launcher)} hook --harness {HARNESS}"
-    events = DOCUMENTED_EVENTS + (UNDOCUMENTED_EVENTS if include_undocumented else ())
-    return {
-        "hooks": {
-            event: [{"hooks": [{"type": "command", "command": command, "timeout": timeout_s}]}]
-            for event in events
+    handlers = [
+        {
+            "type": "command",
+            "command": f"{_check_launcher(launcher)} hook --harness {HARNESS}",
+            "timeout": timeout_s,
         }
-    }
+    ]
+    if capture is not None:
+        handlers.append({"type": "command", "command": capture, "timeout": timeout_s})
+    return {"hooks": {event: [{"hooks": list(handlers)}] for event in DOCUMENTED_EVENTS}}
 
 
-def build_plan(
-    launcher: str = LAUNCHER_PLACEHOLDER, *, include_undocumented: bool = False
-) -> dict[str, Any]:
+def build_plan(launcher: str = LAUNCHER_PLACEHOLDER) -> dict[str, Any]:
     """Return the full dry-run plan as JSON-serializable data."""
     return {
         "harness": HARNESS,
         "live": False,
         "config_target": CONFIG_RELPATH.as_posix(),
         "disposable_marker": DISPOSABLE_MARKER,
-        "settings": build_hook_settings(launcher, include_undocumented=include_undocumented),
+        "capture_dir": CAPTURE_DIRNAME,
+        "settings": build_hook_settings(launcher, capture="<CAPTURE_COMMAND>"),
         "probes": [asdict(probe) for probe in PROBES],
         "placeholders": sorted(PLACEHOLDERS),
     }
@@ -279,9 +304,39 @@ def write_hook_config(repo: Path, settings: dict[str, Any], *, overwrite: bool =
         raise ProbeError(f"{CONFIG_RELPATH.as_posix()} already exists; pass overwrite=True")
 
     tmp = target.with_name(target.name + ".tmp")
-    tmp.write_text(json.dumps(settings, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _write_exclusive(tmp, json.dumps(settings, indent=2, sort_keys=True) + "\n")
     os.replace(tmp, target)
     return target
+
+
+def _write_exclusive(path: Path, text: str) -> None:
+    """Create ``path`` with O_CREAT|O_EXCL (and O_NOFOLLOW where available).
+
+    O_EXCL fails if anything, including a symlink, already sits at ``path``, so a
+    planted link cannot redirect the write outside the disposable repository.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(text.encode("utf-8"))
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def prepare_capture_dir(repo: Path) -> Path:
+    """Create ``<repo>/.ctx-probe-captures`` with a fresh random salt and return it.
+
+    The salt keys ID pseudonyms so equal native IDs match across hook processes
+    without the raw IDs ever being written.
+    """
+    resolved = _assert_disposable(repo)
+    out_dir = resolved / CAPTURE_DIRNAME
+    out_dir.mkdir(exist_ok=False)
+    _write_exclusive(out_dir / SALT_NAME, secrets.token_hex(32) + "\n")
+    return out_dir
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +409,32 @@ OUTPUT_KEYS = frozenset(
 )
 COMMAND_KEYS = frozenset({"command"})
 
+#: Enum values of ``reason`` (Interrupt, StopFailure, SessionEnd) kept verbatim. Any
+#: other ``reason`` is free text and becomes ``<PROMPT>``. The list is from the hooks
+#: docs and is a hypothesis until P6 records the real values.
+REASON_ENUMS = frozenset(
+    {
+        # Interrupt
+        "stop",
+        "permission_denied",
+        # StopFailure
+        "rate_limit",
+        "authentication_failed",
+        "billing_error",
+        "invalid_request",
+        "server_error",
+        "max_output_tokens",
+        "unknown",
+        # SessionEnd
+        "clear",
+        "logout",
+        "prompt_input_exit",
+        "bypass_permissions_disabled",
+        "resume",
+        "other",
+    }
+)
+
 _CAP_RE = re.compile(r"--cap[\s=]+\S+|\b[0-9a-fA-F]{32,}\b")
 # Absolute POSIX, home-relative, Windows drive or UNC path not glued to a word.
 _ABS_PATH_RE = re.compile(r"(?<![\w.<>])(?:[A-Za-z]:[\\/]|\\\\|~/|/)[^\s\"'<>]*")
@@ -363,21 +444,32 @@ _PLACEHOLDER_RE = re.compile(r"^<[A-Z]+(?::[\w]+)?>$")
 class Sanitizer:
     """Replace sensitive values with placeholders, keeping keys, types and ID equality.
 
-    One instance should sanitize every payload of a run so that equal native IDs
-    map to the same ``<ID:n>`` alias across events.
+    Without a salt, one instance should sanitize every payload of a run so that
+    equal native IDs map to the same ``<ID:n>`` counter alias. With a salt (hook
+    capture, one process per event), IDs become ``<ID:hmac12>`` pseudonyms that
+    match across processes without the raw ID being stored.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, salt: bytes | None = None) -> None:
+        if salt is not None and len(salt) < 16:
+            raise ValueError("Sanitizer salt must be at least 16 bytes")
+        self._salt = salt
         self._aliases: dict[str, str] = {}
 
     def alias(self, value: str) -> str:
-        """Return a stable ``<ID:n>`` alias for ``value``."""
+        """Return a stable alias for ``value``."""
         if value not in self._aliases:
-            self._aliases[value] = f"<ID:{len(self._aliases) + 1}>"
+            if self._salt is None:
+                self._aliases[value] = f"<ID:{len(self._aliases) + 1}>"
+            else:
+                digest = hmac.new(self._salt, value.encode("utf-8"), hashlib.sha256)
+                self._aliases[value] = f"<ID:{digest.hexdigest()[:12]}>"
         return self._aliases[value]
 
     def sanitize(self, value: Any, key: str | None = None) -> Any:
         """Return a sanitized deep copy of ``value`` found under ``key``."""
+        if key == "reason" and isinstance(value, str) and value in REASON_ENUMS:
+            return value
         if key in PROMPT_KEYS:
             return PROMPT if value is not None else None
         if key in PATH_KEYS:
@@ -411,7 +503,8 @@ def find_leaks(value: Any, key: str | None = None, where: str = "$") -> list[str
             leaks.extend(find_leaks(item, key, f"{where}[{i}]"))
     elif isinstance(value, str) and value:
         raw_secret = bool(_CAP_RE.search(value) or _ABS_PATH_RE.search(value))
-        unscrubbed = key not in SAFE_KEYS and not _PLACEHOLDER_RE.match(value)
+        known_enum = key == "reason" and value in REASON_ENUMS
+        unscrubbed = key not in SAFE_KEYS and not known_enum and not _PLACEHOLDER_RE.match(value)
         if raw_secret or unscrubbed:
             leaks.append(where)
     return leaks
@@ -426,6 +519,50 @@ def save_sanitized(path: Path, payloads: Iterable[Any], sanitizer: Sanitizer | N
         raise SanitizationError(f"Refusing to save: unsanitized values at {', '.join(leaks)}")
     Path(path).write_text(json.dumps(cleaned, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return Path(path)
+
+
+def _append_jsonl(path: Path, record: Mapping[str, Any]) -> None:
+    line = json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n"
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(line)
+
+
+def capture(raw: str, out_dir: Path, now_ms: int | None = None) -> dict[str, Any]:
+    """Sanitize one raw hook payload and append it to ``<out_dir>/events.jsonl``.
+
+    Sanitizing happens in memory before any write, and the result must pass
+    :func:`find_leaks`, so raw prompts, paths and output never reach disk.
+    """
+    out = Path(out_dir)
+    try:
+        salt = bytes.fromhex((out / SALT_NAME).read_text(encoding="utf-8").strip())
+    except FileNotFoundError as exc:
+        raise ProbeError("Capture salt missing; run --write-config first") from exc
+    decoded = json.loads(raw)
+    if not isinstance(decoded, dict):
+        raise ProbeError("Hook payload must be a JSON object")
+    event = Sanitizer(salt).sanitize(decoded)
+    leaks = find_leaks(event)
+    if leaks:
+        raise SanitizationError(f"Unsanitized values at {', '.join(leaks)}")
+    stamp = int(time.time() * 1000) if now_ms is None else now_ms
+    record = {"captured_at_ms": stamp, "event": event}
+    _append_jsonl(out / EVENTS_NAME, record)
+    return record
+
+
+def _run_capture(out_dir: Path, raw: str) -> int:
+    # Fail open: a probe hook must never block Claude Code. Log only the error
+    # type, never its message, because a message may echo payload content.
+    try:
+        capture(raw, out_dir)
+    except Exception as exc:  # recorded below; the hook must still exit 0
+        try:
+            record = {"captured_at_ms": int(time.time() * 1000), "error": type(exc).__name__}
+            _append_jsonl(Path(out_dir) / ERRORS_NAME, record)
+        except OSError as log_exc:
+            print(f"ctx probe capture: {type(log_exc).__name__}", file=sys.stderr)
+    return 0
 
 
 def _load_payloads(path: Path) -> list[Any]:
@@ -461,7 +598,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="Dry-run plan, hook config and sanitizer for the Claude Code T1 probes.",
     )
     parser.add_argument("--launcher", default=LAUNCHER_PLACEHOLDER, help="Absolute ctx launcher.")
-    parser.add_argument("--include-undocumented", action="store_true", help="Also hook Interrupt.")
+    parser.add_argument(
+        "--capture", action="store_true", help="Hook entry: sanitize stdin into --out."
+    )
     parser.add_argument("--repo", type=Path, help="Disposable probe repository.")
     parser.add_argument(
         "--write-config", action="store_true", help="Write the hook config into --repo."
@@ -487,6 +626,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 3
 
+        if args.capture:
+            if args.out is None:
+                raise ProbeError("--capture needs --out")
+            return _run_capture(args.out, sys.stdin.read())
+
         if args.sanitize is not None:
             if args.out is None:
                 raise ProbeError("--sanitize needs --out")
@@ -499,14 +643,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ProbeError("--write-config needs --repo")
             if not Path(args.launcher).is_absolute():
                 raise ProbeError("--write-config needs an absolute --launcher")
-            settings = build_hook_settings(
-                args.launcher, include_undocumented=args.include_undocumented
-            )
+            out_dir = prepare_capture_dir(args.repo)
+            settings = build_hook_settings(args.launcher, capture=capture_command(out_dir))
             write_hook_config(args.repo, settings, overwrite=args.overwrite)
             print(f"ctx probe: wrote {CONFIG_RELPATH.as_posix()} in the disposable repository")
             return 0
 
-        plan = build_plan(args.launcher, include_undocumented=args.include_undocumented)
+        plan = build_plan(args.launcher)
         print(json.dumps(plan, indent=2))
         return 0
     except (ProbeError, OSError, json.JSONDecodeError) as exc:
