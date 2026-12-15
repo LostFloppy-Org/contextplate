@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "description": "Frozen synthetic accepted record examples for M1 ctx validation. Covers harmless engineering prose, backticked identifiers, SQL terms, schema edge cases, Unicode length limits, and entropy values below the spec thresholds.",
+  "cases": [
+    {
+      "id": "accept-001",
+      "category": "harmless_prose",
+      "description": "Spec example: imperative engineering constraint 'callers must always pass a key'",
+      "record": {
+        "kind": "constraint",
+        "why": "Upstream ledger requests deduplicate exclusively by the caller-supplied idempotency key.",
+        "constraint": "Callers must always pass a key.",
+        "files": ["src/payments/ledger.py"]
+      }
+    },
+    {
+      "id": "accept-002",
+      "category": "harmless_prose",
+      "description": "Spec example: 'a retry must never charge twice'",
+      "record": {
+        "kind": "constraint",
+        "why": "Payment retries can arrive after the original request succeeds over a flaky mobile network.",
+        "constraint": "A retry must never charge twice.",
+        "rejected": "Time-based deduplication misses delayed retries.",
+        "files": ["src/payments/charge.py"]
+      }
+    },
+    {
+      "id": "accept-003",
+      "category": "harmless_prose",
+      "description": "Resource cleanup invariant using 'always'",
+      "record": {
+        "kind": "constraint",
+        "why": "Leaked advisory locks stall subsequent schema migrations until the connection pool recycles.",
+        "constraint": "Always release the advisory lock in a finally block.",
+        "files": ["src/db/locks.py"]
+      }
+    },
+    {
+      "id": "accept-004",
+      "category": "harmless_prose",
+      "description": "Immutability invariant using 'never'",
+      "record": {
+        "kind": "constraint",
+        "why": "Worker threads read the configuration dictionary without synchronization after process boot.",
+        "constraint": "Never mutate the shared config dict after startup.",
+        "files": ["src/runtime/config.py"]
+      }
+    },
+    {
+      "id": "accept-005",
+      "category": "harmless_prose",
+      "description": "Forward-compatibility prose using 'ignore' in a domain context",
+      "record": {
+        "kind": "decision",
+        "why": "Handlers should ignore unknown enum variants during rolling upgrades so older nodes keep serving traffic.",
+        "rejected": "Strict deserialization fails canary rollouts whenever a new status is added.",
+        "files": ["src/protocol/events.py"]
+      }
+    },
+    {
+      "id": "accept-006",
+      "category": "harmless_prose",
+      "description": "Graceful shutdown constraint mentioning OS signal",
+      "record": {
+        "kind": "constraint",
+        "why": "Abruptly killing workers mid-batch leaves partial writes in the staging table.",
+        "constraint": "Workers must drain in-flight jobs before exiting on SIGTERM.",
+        "files": ["src/worker/lifecycle.py"]
+      }
+    },
+    {
+      "id": "accept-007",
+      "category": "harmless_prose",
+      "description": "Cache consistency constraint using 'readers must'",
+      "record": {
+        "kind": "constraint",
+        "why": "Deleted entities remain in the local snapshot until the next compaction cycle completes.",
+        "constraint": "Readers must check the tombstone flag before returning cached rows.",
+        "files": ["src/cache/reader.py"]
+      }
+    },
+    {
+      "id": "accept-008",
+      "category": "harmless_prose",
+      "description": "Ordering constraint using 'do not'",
+      "record": {
+        "kind": "constraint",
+        "why": "Audit logging attaches the authenticated principal and correlation ID from earlier middleware.",
+        "constraint": "Do not reorder the middleware stack because auth depends on request IDs.",
+        "files": ["src/http/server.py"]
+      }
+    },
+    {
+      "id": "accept-009",
+      "category": "harmless_prose",
+      "description": "Performance decision using 'avoid'",
+      "record": {
+        "kind": "decision",
+        "why": "Preallocated the scratch buffer outside the frame loop to avoid GC spikes under sustained load.",
+        "rejected": "Per-iteration bytearrays doubled p99 latency in the benchmark.",
+        "files": ["src/codec/frame.py"]
+      }
+    },
+    {
+      "id": "accept-010",
+      "category": "harmless_prose",
+      "description": "API evolution constraint using 'keep'",
+      "record": {
+        "kind": "constraint",
+        "why": "Older mobile clients stay in production for ninety days after a backend release.",
+        "constraint": "Keep optional response fields additive rather than renaming existing keys.",
+        "files": ["src/api/serializers.py"]
+      }
+    },
+    {
+      "id": "accept-011",
+      "category": "backticks",
+      "description": "Single backticked variable and function identifiers",
+      "record": {
+        "kind": "decision",
+        "why": "Capped `retry_count` at five in `submit_batch` so poisoned messages move to the dead-letter queue promptly.",
+        "rejected": "Unbounded retries with `exponential_backoff` hid schema bugs for hours.",
+        "files": ["src/queue/consumer.py"]
+      }
+    },
+    {
+      "id": "accept-012",
+      "category": "backticks",
+      "description": "Single backticked CLI flags and config keys",
+      "record": {
+        "kind": "decision",
+        "why": "Passed `--no-optional-locks` to git status so read-only hooks never contend with user commits.",
+        "rejected": "Default git status refreshes the index and fails when another process holds `index.lock`.",
+        "files": ["src/vcs/snapshot.py"]
+      }
+    },
+    {
+      "id": "accept-013",
+      "category": "backticks",
+      "description": "Single backticked class and module names",
+      "record": {
+        "kind": "decision",
+        "why": "Disabled `autojunk` in `difflib.SequenceMatcher` because repeated blank or closing lines were dropped on long files.",
+        "files": ["src/diff/matcher.py"]
+      }
+    },
+    {
+      "id": "accept-014",
+      "category": "backticks",
+      "description": "Single backticked HTTP status codes and header names",
+      "record": {
+        "kind": "constraint",
+        "why": "Upstream rate limiters penalize clients that ignore backoff hints.",
+        "constraint": "Honor the `Retry-After` header whenever the gateway returns `429 Too Many Requests`.",
+        "files": ["src/http/client.py"]
+      }
+    },
+    {
+      "id": "accept-015",
+      "category": "backticks",
+      "description": "Single backticked environment variable names without values",
+      "record": {
+        "kind": "constraint",
+        "why": "Private sessions must leave zero trace on disk before storage initialization.",
+        "constraint": "Check `CTX_PRIVATE` before opening `CTX_STATE_DIR`.",
+        "files": ["src/runtime/launch.py"]
+      }
+    },
+    {
+      "id": "accept-016",
+      "category": "sql_terms",
+      "description": "SQL SELECT FOR UPDATE concurrency rationale",
+      "record": {
+        "kind": "constraint",
+        "why": "Concurrent transfers on the same account can overspend the balance under snapshot reads.",
+        "constraint": "Acquire row locks with `SELECT FOR UPDATE` in ascending account ID order.",
+        "rejected": "Optimistic retries caused high abort rates on hot settlement accounts.",
+        "files": ["src/ledger/transfer.py"]
+      }
+    },
+    {
+      "id": "accept-017",
+      "category": "sql_terms",
+      "description": "SQL ON CONFLICT DO NOTHING idempotency rationale",
+      "record": {
+        "kind": "decision",
+        "why": "Used INSERT with ON CONFLICT DO NOTHING so duplicate webhook deliveries succeed without raising integrity errors.",
+        "files": ["src/webhooks/ingest.py"]
+      }
+    },
+    {
+      "id": "accept-018",
+      "category": "sql_terms",
+      "description": "SQLite BEGIN IMMEDIATE locking rationale",
+      "record": {
+        "kind": "constraint",
+        "why": "Deferred transactions upgrade from read to write locks too late and return SQLITE_BUSY immediately.",
+        "constraint": "Start write transactions with `BEGIN IMMEDIATE` before claiming the block flag.",
+        "files": ["src/store/sqlite.py"]
+      }
+    },
+    {
+      "id": "accept-019",
+      "category": "sql_terms",
+      "description": "SQL isolation levels READ COMMITTED vs SERIALIZABLE",
+      "record": {
+        "kind": "decision",
+        "why": "Kept reporting queries at READ COMMITTED instead of SERIALIZABLE to avoid serialization conflicts with OLTP writers.",
+        "rejected": "SERIALIZABLE aborted nightly reconciliation jobs during peak trading.",
+        "files": ["src/reports/query.py"]
+      }
+    },
+    {
+      "id": "accept-020",
+      "category": "sql_terms",
+      "description": "SQL RETURNING and LEFT JOIN query plan rationale",
+      "record": {
+        "kind": "decision",
+        "why": "Replaced a two-step lookup with INSERT RETURNING and a LEFT JOIN on active aliases to cut round trips in half.",
+        "files": ["src/store/turns.py"]
+      }
+    },
+    {
+      "id": "accept-021",
+      "category": "sql_terms",
+      "description": "SQL partial unique index rationale",
+      "record": {
+        "kind": "constraint",
+        "why": "Closed and interrupted turns must remain queryable for metrics while only one active turn exists per session.",
+        "constraint": "Enforce single active turn via CREATE UNIQUE INDEX with a WHERE state filter.",
+        "files": ["src/store/schema.sql"]
+      }
+    },
+    {
+      "id": "accept-022",
+      "category": "record_kinds",
+      "description": "Full constraint record with why, constraint, rejected, and files",
+      "record": {
+        "kind": "constraint",
+        "why": "A Python SIGALRM handler does not interrupt a blocked SQLite busy wait in C.",
+        "constraint": "Keep SQLite connection timeout at 0.02 seconds instead of relying on SIGALRM.",
+        "rejected": "A 55 ms SIGALRM waited over one second behind the default SQLite timeout.",
+        "files": ["src/store/connection.py"]
+      }
+    },
+    {
+      "id": "accept-023",
+      "category": "record_kinds",
+      "description": "Decision record with rejected alternative and no constraint",
+      "record": {
+        "kind": "decision",
+        "why": "Stored normalized line hashes in JSON arrays rather than a child table to keep per-hook writes single-row.",
+        "rejected": "A separate line table added measurable lock contention on large diffs.",
+        "files": ["src/store/files.py"]
+      }
+    },
+    {
+      "id": "accept-024",
+      "category": "record_kinds",
+      "description": "Minimal valid decision record with only required fields",
+      "record": {
+        "kind": "decision",
+        "why": "Switched the timeout parser to integer seconds because fractional hook timeouts are undocumented.",
+        "files": ["src/hooks/config.py"]
+      }
+    },
+    {
+      "id": "accept-025",
+      "category": "record_kinds",
+      "description": "Mechanical rename record",
+      "record": {
+        "kind": "mechanical",
+        "why": "Renamed internal helper `_parse_evt` to `_parse_event` for consistency with adjacent modules.",
+        "files": ["src/adapters/common.py"]
+      }
+    },
+    {
+      "id": "accept-026",
+      "category": "record_kinds",
+      "description": "Mechanical import ordering and typing cleanup",
+      "record": {
+        "kind": "mechanical",
+        "why": "Sorted imports and added return type annotations without changing runtime behavior.",
+        "files": ["src/adapters/claude.py", "src/adapters/codex.py"]
+      }
+    },
+    {
+      "id": "accept-027",
+      "category": "files_ranges",
+      "description": "Multiple plain file paths",
+      "record": {
+        "kind": "decision",
+        "why": "Shared the capability digest helper between pre-tool minting and record consumption.",
+        "files": ["src/binding/mint.py", "src/binding/consume.py", "src/binding/crypto.py"]
+      }
+    },
+    {
+      "id": "accept-028",
+      "category": "files_ranges",
+      "description": "File paths with path:start-end line ranges (spec ignores range)",
+      "record": {
+        "kind": "decision",
+        "why": "Preserved leading indentation during line normalization so Python and YAML block changes stay visible.",
+        "files": ["src/changes/normalize.py:14-38"]
+      }
+    },
+    {
+      "id": "accept-029",
+      "category": "files_ranges",
+      "description": "Mixed plain paths and path:start-end ranges",
+      "record": {
+        "kind": "constraint",
+        "why": "Symlinks and files outside the worktree can leak host paths into snapshots.",
+        "constraint": "Reject symlinks and paths resolving outside the repository root before reading.",
+        "files": ["src/changes/baseline.py:42-75", "src/changes/filter.py"]
+      }
+    },
+    {
+      "id": "accept-030",
+      "category": "supersedes",
+      "description": "Valid single ULID in supersedes",
+      "record": {
+        "kind": "decision",
+        "why": "Raised the file size skip limit from 512 KiB to 1 MiB after profiling real generated fixtures.",
+        "supersedes": ["01JEX5K8M2P4Q6R8S0T2V4W6X8"],
+        "files": ["src/changes/limits.py"]
+      }
+    },
+    {
+      "id": "accept-031",
+      "category": "supersedes",
+      "description": "Valid multiple ULIDs in supersedes",
+      "record": {
+        "kind": "constraint",
+        "why": "Consolidated two older retry rules into one file-scoped locking policy.",
+        "constraint": "Lock only the named eligible files after two rejections and cap total turn rejections at six.",
+        "supersedes": [
+          "01JEX5K8M2P4Q6R8S0T2V4W6X8",
+          "01JEX5M9N3P5Q7R9S1T3V5W7Y9"
+        ],
+        "files": ["src/validate/policy.py"]
+      }
+    },
+    {
+      "id": "accept-032",
+      "category": "supersedes",
+      "description": "Empty supersedes list is valid",
+      "record": {
+        "kind": "decision",
+        "why": "Added explicit UTF-8 encoding to all file reads for Windows compatibility.",
+        "supersedes": [],
+        "files": ["src/io/files.py"]
+      }
+    },
+    {
+      "id": "accept-033",
+      "category": "unicode_length",
+      "description": "why at exact 400 ASCII characters (boundary)",
+      "record": {
+        "kind": "decision",
+        "why": "We separated snapshot capture from the Stop hook because running git status synchronously during turn teardown exceeded our latency budget on large trees. Recording HEAD and copying only dirty or untracked files at prompt start keeps Stop read-only against SQLite while still detecting edits made by shell commands or external formatters before the first edit hook fires in a turn consistently today.",
+        "files": ["src/changes/baseline.py"]
+      }
+    },
+    {
+      "id": "accept-034",
+      "category": "unicode_length",
+      "description": "why at exact 400 Unicode characters with multi-byte UTF-8 characters (UTF-8 byte length > 400)",
+      "record": {
+        "kind": "decision",
+        "why": "Measured p99 hook latency ≤ 75 ms across naïve warm runs; naïve cold starts on résumé fixtures with café and 東京 paths stayed well within budget. Counting Unicode code points rather than UTF-8 bytes ensures internationalized file notes like こんにちは and Zürich descriptions are never penalized unfairly when developers explain why a locale-aware collation or normalization rule is needed for parity here.",
+        "files": ["src/validate/schema.py"]
+      }
+    },
+    {
+      "id": "accept-035",
+      "category": "unicode_length",
+      "description": "constraint at exact 200 Unicode characters (boundary)",
+      "record": {
+        "kind": "constraint",
+        "why": "Multiple Stop hooks can race when a turn ends.",
+        "constraint": "Claim blocked_once atomically inside BEGIN IMMEDIATE with a conditional update on open state and uncovered lines, commit before printing output, and never retry an ambiguous emission on failure today.",
+        "files": ["src/gate/stop.py"]
+      }
+    },
+    {
+      "id": "accept-036",
+      "category": "unicode_length",
+      "description": "rejected at exact 200 Unicode characters (boundary)",
+      "record": {
+        "kind": "decision",
+        "why": "Used a one-use capability injected by PreToolUse instead of a model-echoed turn token.",
+        "rejected": "Passing a turn token in prompt text allowed a child subagent to echo its parent token and attach child edits to the parent logical turn whenever both agents ran inside the same shared worktree safely.",
+        "files": ["src/binding/capability.py"]
+      }
+    },
+    {
+      "id": "accept-037",
+      "category": "harmless_prose",
+      "description": "Punctuation, slashes, comparisons, and math operators that are not shell command syntax",
+      "record": {
+        "kind": "decision",
+        "why": "Set read/write pool ratio to 3:1; suppress re-anchored spans when drift > 0.7 or p99 <= 75 ms cannot be met (tested at 95% confidence).",
+        "files": ["src/serve/reanchor.py"]
+      }
+    },
+    {
+      "id": "accept-038",
+      "category": "safe_security_prose",
+      "description": "Env-var Bearer placeholder allowed by doctor.py SECRET_PATTERNS negative lookahead",
+      "record": {
+        "kind": "decision",
+        "why": "Documented the Authorization header format as Bearer ${AUTH_TOKEN} so callers inject credentials from the environment.",
+        "files": ["src/http/auth.py"]
+      }
+    },
+    {
+      "id": "accept-039",
+      "category": "safe_security_prose",
+      "description": "Placeholder Bearer token allowed by doctor.py SECRET_PATTERNS negative lookahead",
+      "record": {
+        "kind": "decision",
+        "why": "Redacted test fixtures to send Bearer YOUR_TOKEN_HERE instead of fixture-specific strings.",
+        "files": ["src/http/auth.py"]
+      }
+    },
+    {
+      "id": "accept-040",
+      "category": "safe_security_prose",
+      "description": "Short 12-char git commit hash well below the 32-char hex threshold",
+      "record": {
+        "kind": "decision",
+        "why": "Restored the retry backoff behavior introduced in commit a1b2c3d4e5f6 after a regression in the queue refactor.",
+        "files": ["src/queue/backoff.py"]
+      }
+    },
+    {
+      "id": "accept-041",
+      "category": "safe_security_prose",
+      "description": "Hyphenated UUID fixture identifier (segments max 12 hex chars)",
+      "record": {
+        "kind": "decision",
+        "why": "Pinned the deterministic namespace UUID 550e8400-e29b-41d4-a716-446655440000 for offline fixture generation.",
+        "files": ["src/fixtures/ids.py"]
+      }
+    },
+    {
+      "id": "accept-042",
+      "category": "safe_security_prose",
+      "description": "Long PascalCase and snake_case identifiers (>= 24 chars) with Shannon entropy below 4.5",
+      "record": {
+        "kind": "decision",
+        "why": "Mapped IdempotencyKeyValidationError to HTTP 400 and moved payment_retry_deduplication_window into TransactionRollbackHandler.",
+        "files": ["src/payments/errors.py"]
+      }
+    },
+    {
+      "id": "accept-043",
+      "category": "entropy_boundary_hex",
+      "description": "32-char hex token with Shannon entropy 3.4414 bits/char (just below 3.5 threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Verified deterministic fixture digest 50749cb20178600081631141350223a2 matches the empty-tree baseline.",
+        "files": ["src/changes/hash.py"]
+      }
+    },
+    {
+      "id": "accept-044",
+      "category": "entropy_boundary_hex",
+      "description": "40-char hex token with Shannon entropy 3.4964 bits/char (just below 3.5 threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Pinned low-entropy synthetic tree marker 5742081292151143c012390600538b07a3d40016 for the empty-commit regression check.",
+        "files": ["src/changes/baseline.py"]
+      }
+    },
+    {
+      "id": "accept-045",
+      "category": "entropy_boundary_hex",
+      "description": "31-char hex token with Shannon entropy 3.9865 bits/char (high entropy but 1 char below 32-char length threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Truncated the synthetic trace correlation tag to 31 hex chars c46778d3961b3a02af2b5d8401ce59e to fit the fixed log column.",
+        "files": ["src/logging/trace.py"]
+      }
+    },
+    {
+      "id": "accept-046",
+      "category": "entropy_boundary_base64",
+      "description": "24-char non-hex base64 token with Shannon entropy 4.4183 bits/char (just below 4.5 threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Used synthetic marker JZotWXHpVydkQqhTfU7XSuLZ in the codec framing test vector.",
+        "files": ["src/codec/vectors.py"]
+      }
+    },
+    {
+      "id": "accept-047",
+      "category": "entropy_boundary_base64",
+      "description": "32-char non-hex base64 token with Shannon entropy 4.4764 bits/char (just below 4.5 threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Embedded synthetic checksum vector XfhuhXndtQkqWSWJTywVHLZt7TZHoXUp to validate framing alignment.",
+        "files": ["src/codec/vectors.py"]
+      }
+    },
+    {
+      "id": "accept-048",
+      "category": "entropy_boundary_base64",
+      "description": "23-char non-hex base64 token with Shannon entropy 4.5236 bits/char (high entropy but 1 char below 24-char length threshold)",
+      "record": {
+        "kind": "decision",
+        "why": "Shortened the synthetic partition label to 23 chars dLQoktfJnyhWqpS7uXTUVZH so it fits the fixed header.",
+        "files": ["src/codec/header.py"]
+      }
+    }
+  ]
+}

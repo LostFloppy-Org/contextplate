@@ -1,0 +1,255 @@
+{
+  "protocol_version": "1.0.0",
+  "id": "ctx-m1-t7a-protocol",
+  "title": "M1 Token, Latency, and Scenario Evaluation Protocol",
+  "frozen_date": "2026-12-14",
+  "spec_references": [
+    "docs/research/shared-agent-context/m1-one-shot-spec.md",
+    "docs/research/shared-agent-context/implementation-plan.md"
+  ],
+  "harnesses": [
+    "claude",
+    "codex"
+  ],
+  "reporting_scope": {
+    "evaluate_harnesses_separately": true,
+    "both_harnesses_must_proceed_for_m2": true,
+    "scenario_manifest": "experiments/ctx/scenarios.json"
+  },
+  "arms": {
+    "baseline": {
+      "id": "baseline",
+      "role": "control",
+      "description": "Matched synthetic task with ordinary AGENTS.md guidance and no ctx hooks or recording instructions."
+    },
+    "gate_only": {
+      "id": "gate_only",
+      "role": "diagnostic",
+      "description": "Stop hook asks the agent for a record when eligible changed lines are uncovered; no proactive recording rule in AGENTS.md."
+    },
+    "instruction_plus_gate": {
+      "id": "instruction_plus_gate",
+      "role": "primary_candidate",
+      "description": "Short AGENTS.md rule asks the agent to record before finishing, ideally in the same request as its last tool calls; Stop hook acts as backstop."
+    }
+  },
+  "experimental_controls": {
+    "scenarios_per_arm_per_harness": 30,
+    "matched_pairs_required": true,
+    "fixed_across_arms": [
+      "repository_snapshot_revision",
+      "scenario_prompt",
+      "task_order_balancing",
+      "model_identifier_and_settings",
+      "trial_counts"
+    ],
+    "report_short_turns_separately": true,
+    "separate_category_counts": [
+      "unsupported",
+      "interrupted",
+      "mechanical",
+      "ambiguous"
+    ],
+    "coverage_metrics": [
+      "full_turn_coverage_pct",
+      "file_coverage_pct",
+      "line_coverage_pct",
+      "missed_event_count",
+      "first_rejection_rate",
+      "rewrite_success_rate"
+    ]
+  },
+  "token_accounting": {
+    "rule_id": "H2",
+    "binding_metric": "added_raw_tokens_pct",
+    "token_formula": {
+      "per_request": "raw_input_tokens + output_tokens",
+      "cached_input_rule": "Count cached input tokens exactly once in raw_input_tokens. Do not exclude cached input and do not double-count cached input.",
+      "turn_total": "Sum of (raw_input_tokens + output_tokens) across all model requests in the turn, including retries and forced continuations.",
+      "added_tokens_pct": "100 * (candidate_total - baseline_total) / baseline_total"
+    },
+    "pairing_rule": {
+      "complete_pairs_only": true,
+      "description": "Use the exact same set of complete paired trials in both candidate_total and baseline_total sums. Report missing pairs separately. A missing or zero baseline cannot establish a pass."
+    },
+    "usage_completeness_min_pct": 95.0,
+    "ceiling_pct": 10.0,
+    "redesign_threshold_pct": 15.0,
+    "scope": "per_harness",
+    "price_weighted_cost": {
+      "required": true,
+      "reported_separately": true,
+      "gating": false,
+      "rationale": "Prompt caching reduces price, not raw token count. Price-weighted cost is reported separately and does not relax the 10% raw token ceiling."
+    }
+  },
+  "latency": {
+    "rule_id": "H3",
+    "measurement_boundary": "Externally measured wall-clock time from hook invocation to process release.",
+    "reported_percentiles": [
+      "p50",
+      "p95",
+      "p99"
+    ],
+    "p99_ceiling_ms": 75.0,
+    "scope": "per_hook_per_condition",
+    "conditions": [
+      "cold",
+      "warm"
+    ],
+    "report_cold_and_warm_separately": true,
+    "min_samples_per_hook_per_condition": 100,
+    "separate_from_token_trials": true,
+    "hooks": [
+      "prompt",
+      "pre_tool",
+      "post_tool",
+      "tool_failure",
+      "stop",
+      "child_start",
+      "child_stop",
+      "interrupt",
+      "stop_failure"
+    ],
+    "harness_specific_hooks": {
+      "stop_failure": [
+        "claude"
+      ]
+    },
+    "fail_open_timeout_check": {
+      "required": true,
+      "harness_timeout_seconds": 1,
+      "stall_handler_sleep_seconds": 5,
+      "separate_from_normal_latency_samples": true,
+      "pass_condition": "A hook that sleeps 5 seconds releases the harness after the 1-second harness timeout without blocking turn completion."
+    },
+    "exceeded_flag": "RUNTIME_CHANGE_REQUIRED",
+    "exceeded_rule": "If externally measured p99 exceeds 75 ms on any hook in either cold or warm condition, add RUNTIME_CHANGE_REQUIRED and retest before proceeding. Missing timing evidence cannot pass."
+  },
+  "decision_table": {
+    "source": "docs/research/shared-agent-context/m1-one-shot-spec.md#12-deciding-the-result",
+    "evaluation_order": [
+      "REDESIGN",
+      "PROCEED",
+      "INCONCLUSIVE"
+    ],
+    "apply_per_harness_separately": true,
+    "rows": [
+      {
+        "result": "REDESIGN",
+        "verbatim_rule": "Any second block, wrong attribution, private artifact or stored rejected text. Or coverage below 70% of eligible turns. Or added tokens above 15%.",
+        "conditions": {
+          "any_of": [
+            {
+              "metric": "second_block_count",
+              "operator": ">",
+              "value": 0
+            },
+            {
+              "metric": "wrong_attribution_count",
+              "operator": ">",
+              "value": 0
+            },
+            {
+              "metric": "private_artifact_count",
+              "operator": ">",
+              "value": 0
+            },
+            {
+              "metric": "stored_rejected_text_count",
+              "operator": ">",
+              "value": 0
+            },
+            {
+              "metric": "eligible_turn_coverage_pct",
+              "operator": "<",
+              "value": 70.0
+            },
+            {
+              "metric": "added_raw_tokens_pct",
+              "operator": ">",
+              "value": 15.0
+            }
+          ]
+        }
+      },
+      {
+        "result": "PROCEED",
+        "verbatim_rule": "None of the above, coverage of at least 85%, added tokens at or below 10%, usage data present for at least 95% of paired trials, and latency target met",
+        "conditions": {
+          "all_of": [
+            {
+              "metric": "redesign_triggered",
+              "operator": "==",
+              "value": false
+            },
+            {
+              "metric": "eligible_turn_coverage_pct",
+              "operator": ">=",
+              "value": 85.0
+            },
+            {
+              "metric": "added_raw_tokens_pct",
+              "operator": "<=",
+              "value": 10.0
+            },
+            {
+              "metric": "paired_usage_present_pct",
+              "operator": ">=",
+              "value": 95.0
+            },
+            {
+              "metric": "latency_p99_all_hooks_lte_75ms",
+              "operator": "==",
+              "value": true
+            },
+            {
+              "metric": "fail_open_timeout_verified",
+              "operator": "==",
+              "value": true
+            }
+          ]
+        }
+      },
+      {
+        "result": "INCONCLUSIVE",
+        "verbatim_rule": "Anything else",
+        "conditions": {
+          "fallback": true
+        }
+      }
+    ],
+    "flags": [
+      {
+        "flag": "RUNTIME_CHANGE_REQUIRED",
+        "condition": "Externally measured p99 exceeds 75 ms for any hook in either cold or warm condition.",
+        "action": "Fix runtime latency and retest before proceeding."
+      }
+    ],
+    "precedence_and_missing_data_rules": [
+      "Apply REDESIGN first for observed failures.",
+      "If usage is available for fewer than 95% of pairs, treat the token comparison as inconclusive.",
+      "A latency miss also requires a runtime fix before proceeding.",
+      "Missing timing or usage evidence cannot pass."
+    ]
+  },
+  "result_schema_requirements": {
+    "require_protocol_version_on_every_result": true,
+    "forbid_mixing_protocol_versions": true,
+    "required_top_level_fields": [
+      "protocol_version",
+      "scenarios_version",
+      "harness",
+      "harness_version",
+      "arm",
+      "decision",
+      "flags",
+      "token_metrics",
+      "price_weighted_cost",
+      "latency_metrics",
+      "coverage_metrics",
+      "safety_counts",
+      "missing_pairs"
+    ]
+  }
+}
