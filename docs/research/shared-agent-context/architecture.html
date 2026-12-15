@@ -97,7 +97,7 @@
 <body>
 <header>
   <h1><code style="font-size:.9em">ctx</code> architecture: shared, agent-authored code rationale</h1>
-  <p class="muted">The harness agent writes the why. Nobody reviews it by hand and nothing but code goes into git. 12 Dec 2026. Status: design, not built. This is an offline copy of <code>architecture.md</code>, with no network calls and no CDN.</p>
+  <p class="muted">The harness agent writes the why. Nobody reviews it by hand and nothing but code goes into git. 12 Dec 2026 (proposed amendments 14 Dec 2026). Status: design, not built. This is an offline copy of <code>architecture.md</code>, with no network calls and no CDN.</p>
 </header>
 <nav><div>
   <a href="#s0">In brief</a>
@@ -118,7 +118,7 @@
   <div class="tw"><table>
 <tr><th>Concern</th><th>Decision</th></tr>
 <tr><td><strong>Who writes the "why"</strong></td><td>The harness agent, in its own turn, through one tool call (<code>ctx_record</code>)</td></tr>
-<tr><td><strong>Enforcement</strong></td><td>A Stop hook blocks once when a turn edited code and wrote no record</td></tr>
+<tr><td><strong>Enforcement</strong></td><td>A Stop hook blocks once when a turn leaves changed lines without a record</td></tr>
 <tr><td><strong>Trust in the text</strong></td><td><code>ctx</code> validates every record deterministically. The model is not the safety control</td></tr>
 <tr><td><strong>Where a record attaches</strong></td><td>Only to lines its own turn changed, taken from the turn's snapshot diff</td></tr>
 <tr><td><strong>Compaction</strong></td><td>Deterministic per-line lineage. Record text is never merged or rewritten</td></tr>
@@ -142,6 +142,7 @@
     <p><strong>Where this document stands.</strong> None of this is built or tested. What we say about Stop-hook blocking on each harness comes from the research notes, not from running it.</p>
     <p>The AWS section describes the at-scale deployment only. Everything in it other than <code>ctx-api</code>, S3 and Postgres is a <span class="tag p">proposed</span> service and needs approval.</p>
     <p>The numbers are starting values we picked, not measurements: the 3-record cap, the 0.7 drift threshold, the size limits and the 75 ms budget.</p>
+    <p><span class="tag p">proposed amendment</span> <strong>14 Dec 2026 (aligned with <code>implementation-plan.md</code>, pending sign-off):</strong> changed lines (not files) are the unit of coverage in section 3; the whitespace exemption covers only trailing whitespace, blank lines and line endings (preserving leading indentation); section 6 splits the forge column into <code>Git / MR</code> and <code>Forge package registry</code>; and sections 7.6 and 8 follow the <code>M0a</code>, <code>M1a</code> and <code>M1b</code> rollout order.</p>
   </div>
 </section>
 
@@ -180,10 +181,11 @@
 
 <section id="s3">
   <h2>3. Enforcement: the Stop-hook gate</h2>
+  <p class="muted"><span class="tag p">proposed amendment</span> 14 Dec 2026: changed lines are the unit of coverage, and the whitespace exemption preserves leading indentation.</p>
   <div class="fig" id="fig-stop"></div>
   <p>The gate blocks once per turn at most, so it can't loop. If it errors or runs past 75 ms, the stop goes through.</p>
-  <p>It reads local state only: the turn's edit events and the records written in that turn. There's no diff and no network call on this path.</p>
-  <p>We detect whitespace-only turns; the agent doesn't get to declare them. If the normalized line hashes didn't change, the turn needs no record.</p>
+  <p>It reads prepared local state only: the turn's eligible changed lines (tracked as edits happen) and the records written in that turn. There's no diff and no network call on this path. Coverage is tracked by changed line rather than by file, so recording one hunk and then editing another still triggers the gate for the newly changed lines.</p>
+  <p>We detect insignificant whitespace turns ourselves; the agent doesn't get to declare them. Normalization strips carriage returns and trailing whitespace and ignores blank lines, while preserving leading indentation (so Python and YAML indent changes still require a record). If the normalized line hashes didn't change, the turn needs no record.</p>
   <p>Subagents get the same gate on their own stop event, carrying the parent turn ID.</p>
   <div class="tw"><table>
 <tr><th>Harness</th><th>Stop block available</th><th>Source</th><th>Fallback</th></tr>
@@ -192,7 +194,7 @@
 <tr><td>Copilot CLI</td><td><code>agentStop</code> and <code>subagentStop</code> "block and force another turn"</td><td><code>notes/terminal-harness-surfaces.md:256</code></td><td>None needed</td></tr>
 <tr><td>Others, and hook-less harnesses</td><td>Not established</td><td>Not researched for this purpose</td><td><code>AGENTS.md</code> instruction plus the tool; coverage will be lower</td></tr>
 </table></div>
-  <p class="muted">We haven't run any of these four rows ourselves. Checking them by hand is the first thing the local-core work has to deliver.</p>
+  <p class="muted">We haven't run any of these four rows ourselves. Checking them by hand is the first thing the <code>M1a</code> feasibility probe has to deliver.</p>
 </section>
 
 <section id="s4">
@@ -205,7 +207,7 @@
   <div class="tw"><table>
 <tr><th>Rule</th><th>Detail</th></tr>
 <tr><td><strong>Lineage inheritance</strong></td><td>When a later turn replaces a hunk, the new lines inherit the lineage of the lines they replaced, then add their own record</td></tr>
-<tr><td><strong>Mechanical pass-through</strong></td><td>A mechanical record or a whitespace-only turn adds nothing to lineage. A rename cannot push a constraint out</td></tr>
+<tr><td><strong>Mechanical pass-through</strong></td><td>A mechanical record or a turn changing only trailing whitespace, blank lines or line endings adds nothing to lineage. A rename cannot push a constraint out</td></tr>
 <tr><td><strong>Explicit supersession only</strong></td><td>A record is hidden only when a later record names it in <code>supersedes</code>. Nothing is superseded by inference</td></tr>
 <tr><td><strong>Survival</strong></td><td>A record with no surviving line in the commit is dropped from the bundle. Its code is gone</td></tr>
 <tr><td><strong>Deletions</strong></td><td>A record whose turn only removed code anchors to the lines just before and after the removal</td></tr>
@@ -267,19 +269,20 @@
 
 <section id="s6">
   <h2>6. Data inventory</h2>
+  <p class="muted"><span class="tag p">proposed amendment</span> 14 Dec 2026: split the forge column into <code>Git / MR</code> and <code>Forge package registry (pilot)</code> so the pilot store matches the inventory.</p>
   <div class="tw"><table>
-<tr><th>Data</th><th>Author's workspace</th><th>Forge / git</th><th>S3</th><th>Aurora</th><th>Reader cache</th></tr>
-<tr><td>Human prompts, transcripts, tool output</td><td>Stay in the harness; <code>ctx</code> does not copy them</td><td>No</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
-<tr><td>Worktree snapshots</td><td>Yes</td><td>No</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
-<tr><td>Agent-written record (<code>kind</code>, <code>why</code>, <code>constraint</code>, <code>rejected</code>)</td><td>Yes</td><td><strong>No</strong></td><td>Yes</td><td>Yes (for search)</td><td>Merged only</td></tr>
-<tr><td>Per-line hashes, lineage, <code>supersedes</code></td><td>Yes</td><td>No</td><td>Yes</td><td>Yes</td><td>Merged only</td></tr>
-<tr><td>Commit links</td><td>Yes</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr>
-<tr><td><code>author_id</code>, harness, model ID, retention class, legal hold</td><td>Yes</td><td>No</td><td>No</td><td>Yes</td><td>No</td></tr>
-<tr><td><code>no_rationale</code> markers</td><td>Yes</td><td>No</td><td>No</td><td>Count only</td><td>No</td></tr>
-<tr><td>Change log sequence</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Cursor only</td></tr>
-<tr><td>Read, write, delete audit</td><td>Local metrics only</td><td>No</td><td>Audit bucket</td><td>No</td><td>No</td></tr>
+<tr><th>Data</th><th>Author's workspace</th><th>Git / MR</th><th>Forge package registry (pilot)</th><th>S3 (AWS)</th><th>Aurora (AWS)</th><th>Reader cache</th></tr>
+<tr><td>Human prompts, transcripts, tool output</td><td>Stay in the harness; <code>ctx</code> does not copy them</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
+<tr><td>Worktree snapshots</td><td>Yes</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td><span class="never">Never</span></td></tr>
+<tr><td>Agent-written record (<code>kind</code>, <code>why</code>, <code>constraint</code>, <code>rejected</code>)</td><td>Yes</td><td><span class="never">Never</span></td><td>Yes (restricted drafts, then merged bundles)</td><td>Yes</td><td>Yes (for search)</td><td>Merged only</td></tr>
+<tr><td>Per-line hashes, lineage, <code>supersedes</code></td><td>Yes</td><td><span class="never">Never</span></td><td>Yes (in bundles and manifests)</td><td>Yes</td><td>Yes</td><td>Merged only</td></tr>
+<tr><td>Commit links</td><td>Yes</td><td><span class="never">Never</span></td><td>Yes (commit manifests)</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>author_id</code>, harness, model ID, retention class, legal hold</td><td>Yes</td><td><span class="never">Never</span></td><td>Bundle metadata only (no legal hold)</td><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><td><code>no_rationale</code> markers</td><td>Yes</td><td><span class="never">Never</span></td><td><span class="never">Never</span></td><td>No</td><td>Count only</td><td>No</td></tr>
+<tr><td>Change log sequence</td><td>No</td><td><span class="never">Never</span></td><td>Yes (sequence and tombstones, authorized sync only)</td><td>No</td><td>Yes</td><td>Cursor only</td></tr>
+<tr><td>Read, write, delete audit</td><td>Local metrics only</td><td><span class="never">Never</span></td><td>Forge access logs only</td><td>Audit bucket</td><td>No</td><td>No</td></tr>
 </table></div>
-  <p class="muted">We keep <code>author_id</code> so that delete requests can be authorized and audited. It identifies the account the agent ran under.</p>
+  <p class="muted">Git repositories and merge requests never hold <code>ctx</code> rationale or lineage. During the pilot, shared bundles, commit manifests, change sequences and tombstones live in the forge package registry (subject to capability verification and the books-and-records ruling); at scale they move to S3 and Aurora. We keep <code>author_id</code> so that delete requests can be authorized and audited. It identifies the account the agent ran under.</p>
 </section>
 
 <section id="s7">
@@ -296,29 +299,33 @@
   <h3>7.5 Delete and retention</h3>
   <div class="fig" id="fig-delete"></div>
   <h3>7.6 Rollout gates</h3>
-  <p class="muted">If the pilot misses the bar, we stay local-only. The AWS store gets built only when a trigger fires.</p>
+  <p class="muted"><span class="tag p">proposed amendment</span> 14 Dec 2026: aligned with the <code>M0a</code>, <code>M1a</code> and <code>M1b</code> sequence in <code>implementation-plan.md</code>. If the pilot misses the bar, we stay local-only. The AWS store gets built only when a trigger fires.</p>
   <div class="fig" id="fig-rollout"></div>
 </section>
 
 <section id="s8">
   <h2>8. Rollout, risks, next actions</h2>
   <h3>Rollout stages and pilot bar</h3>
-  <p>The stages run in this order. Each one has to meet its exit criterion before the next starts.</p>
+  <p class="muted"><span class="tag p">proposed amendment</span> 14 Dec 2026: aligned with the <code>M0a</code>, <code>M1a</code>, <code>M1b</code>, <code>M0b</code>/<code>T7b</code>, <code>M2</code>, <code>M3</code> and <code>M4</code> gates in <code>implementation-plan.md</code>.</p>
+  <p>The stages run in this order (<code>M0b</code> governance runs in parallel with <code>M1</code>, and is required before any real developer capture). Each gate has to meet its exit criterion before the next starts.</p>
   <div class="tw"><table>
 <tr><th>Stage</th><th>Scope</th><th>Exit criterion</th></tr>
-<tr><td><strong>Governance</strong></td><td>Written ruling on whether records are books and records; sign-off on default-on capture; evaluation scenarios written by engineers who did not build <code>ctx</code>, then frozen</td><td>Ruling and sign-off in hand</td></tr>
-<tr><td><strong>Local core and spike</strong></td><td><code>ctx_record</code>, validator, Stop-hook gate, snapshots, attribution, lineage, local serve, on Claude Code and Codex</td><td>Gate works on both harnesses; record coverage, reject rate and added tokens measured</td></tr>
-<tr><td><strong>Pilot</strong></td><td>Publish, CI remap, stage-2 scan, sync, on the forge package registry. One repo, 6 to 10 developers, two harnesses</td><td>Pilot bar below</td></tr>
-<tr><td><strong>AWS build</strong></td><td><code>ctx-api</code>, S3, Postgres, per section 5</td><td>Built only when a trigger fires: enforced legal hold, per-record access, more than a few repos, or cloud agents needing access</td></tr>
-<tr><td><strong>Later</strong></td><td>Cross-repo search (pgvector), more harnesses</td><td>Approved embedding host; proven need</td></tr>
+<tr><td><strong>M0a: Synthetic access</strong></td><td>Offline fixture prep, no-op timing runner and sanitized event schema; explicit vendor approval for authenticated probes in disposable synthetic repos (no real developer sessions)</td><td>Vendor authorization recorded (or stay offline for unapproved vendors)</td></tr>
+<tr><td><strong>M1a: T1 feasibility probe</strong></td><td>Run probes P1 to P12 on Claude Code and Codex CLI (turn binding, sandboxed SQLite writes, forced continuation, fail-open timeout); freeze sanitized fixtures and capability matrix</td><td>One continuation, no second block, verified turn binding, working sandboxed write path and measured fail-open behavior on both harnesses</td></tr>
+<tr><td><strong>M1b: Capture build and T7a</strong></td><td>Build T2 to T6 against frozen fixtures (turn lifecycle, changed-line attribution, <code>ctx record</code>, validator, Stop-hook gate) and run the preregistered mechanical comparison (T7a) on both harnesses</td><td>Both harnesses reach <code>PROCEED</code> (coverage &gt;= 85%, added raw tokens &lt;= 10%, external hook p99 &lt;= 75 ms, zero safety or attribution defects); pilot coverage threshold frozen</td></tr>
+<tr><td><strong>M0b and T7b: Governance and independent evaluation</strong></td><td>Written ruling on whether records are books and records; retention and access policy; default-on capture sign-off; independent engineers freeze scenarios and run paired usefulness replay (T7b)</td><td>Ruling and sign-off in hand; frozen scenarios and directional paired results recorded</td></tr>
+<tr><td><strong>M2: Local production core</strong></td><td>Low-level design, standalone binary, Claude Code and Codex adapters (CLI and MCP), per-line lineage compaction, local retrieval, opt-in ContextPlate integration</td><td>Fresh reader preserves the invariant after a simulated squash merge in both harness directions</td></tr>
+<tr><td><strong>M3: Team pilot</strong></td><td>Publish, CI remap, stage-2 scan, sync, on the forge package registry (after verifying registry capabilities, or an approved compliant store if immutable retention is required). One repo, 6 to 10 developers, two harnesses</td><td>Pilot bar below</td></tr>
+<tr><td><strong>M4: AWS build</strong></td><td><code>ctx-api</code>, S3, Postgres, per section 5</td><td>Built only when a trigger fires (enforced legal hold, per-record access, more than a few repos, or cloud agents needing access) with service approvals</td></tr>
+<tr><td><strong>Later</strong></td><td>Cross-repo search (<code>pgvector</code>), more harnesses</td><td>Approved embedding host; proven need</td></tr>
 </table></div>
   <p>The pilot bar carries over from the earlier research, adjusted for this design:</p>
   <ul>
     <li>Beat the baseline (existing merge request text plus an <code>AGENTS.md</code> rule, no <code>ctx</code>) by 15 points or more on the frozen scenarios.</li>
     <li>At most 1 false alarm in 60 harmless requests.</li>
     <li>Zero seeded secrets published, and zero poisoned records followed.</li>
-    <li>Added tokens at 10% or less.</li>
-    <li>A record coverage target. We'll set it after the Stop-hook spike. We aren't going to guess it here.</li>
+    <li>Added raw tokens at 10% or less per harness (counting cached input once).</li>
+    <li>Record coverage meeting the threshold frozen after <code>M1b</code>. We aren't going to guess it here.</li>
   </ul>
   <p>If the pilot misses the bar, we stay local-only and don't build the AWS store.</p>
   <h3>Storage sketch</h3>
@@ -337,7 +344,7 @@
 <tr><td><strong>Steered records</strong></td><td>The writing agent can be influenced by what it read</td><td>Edit-set rule, prose-only lint, caps, framing, merged-only serving. Pilot bar: zero poisoned records followed</td></tr>
 <tr><td><strong>Unfaithful rationale</strong></td><td>An agent may justify after the fact or drop the user's real constraint</td><td>The <code>constraint</code> field and <code>kind</code> force it to state the invariant. The prototype benchmark used verbatim prompts, so the eval must be rerun</td></tr>
 <tr><td><strong>Sensitive text in a record</strong></td><td>The model avoids it most of the time, not always</td><td>Stage-1 at write, rescan at publish, stage-2 in CI, automatic purge</td></tr>
-<tr><td><strong>Token overhead</strong></td><td>One extra short turn per edit turn</td><td>Whitespace-only skip; counts against the 10% bar</td></tr>
+<tr><td><strong>Token overhead</strong></td><td>One extra short turn per edit turn</td><td>Trailing-whitespace, blank-line and line-ending skip; counts against the 10% bar</td></tr>
 <tr><td><strong>Mislabelled mechanical</strong></td><td>An agent can label a real decision as mechanical</td><td>Coverage and kind-mix metrics; not preventable deterministically</td></tr>
 <tr><td><strong>Cap of 3 hides an older record</strong></td><td>Hot lines can collect many records</td><td>Constraints are ordered first; <code>ctx why --all</code> shows the full lineage</td></tr>
 <tr><td><strong>Default-on consent</strong></td><td>Removes the per-session human step</td><td>Needs explicit sign-off at the governance stage</td></tr>
@@ -351,11 +358,11 @@
   </ul>
   <h3>Next actions</h3>
   <ol>
-    <li><strong>Run the Stop-hook spike</strong> on Claude Code and Codex. Measure record coverage, reject rate and added tokens.</li>
-    <li><strong>Rerun the decision-retention eval</strong> with agent-written records against the no-<code>ctx</code> baseline.</li>
-    <li><strong>Get governance sign-off</strong> on default-on capture and on the records ruling.</li>
-    <li><strong>Write the low-level design</strong> (package layout, storage schema, adapter interfaces) once the spike passes.</li>
-    <li><strong>Confirm the proposed AWS services</strong> against the firm's approved list.</li>
+    <li><strong>Complete M0a</strong> (disposable fixtures, no-op timing runner, sanitized event schema) and record vendor approvals for authenticated synthetic probes.</li>
+    <li><strong>Run M1a (T1 feasibility probe)</strong> on Claude Code and Codex CLI to verify turn binding, sandboxed writes, continuation and fail-open timeouts, and freeze sanitized fixtures.</li>
+    <li><strong>Build and measure M1b (T2 to T7a)</strong> against the frozen fixtures to test mechanical feasibility (coverage, added raw tokens and external hook latency).</li>
+    <li><strong>Complete M0b and T7b in parallel</strong> (books-and-records ruling, default-on capture sign-off, independent frozen evaluation scenarios) before any real developer capture.</li>
+    <li><strong>Write the M2 low-level design</strong> (binary toolchain, storage schema, adapter interfaces) once <code>M1b</code> passes, and confirm the proposed AWS services against the firm's approved list before <code>M4</code>.</li>
   </ol>
 </section>
 </main>
@@ -653,10 +660,10 @@
       { id: 'a', col: 0, row: 0, t: 'Stop fires', s: ['75 ms budget'] },
       { id: 'b', col: 1, row: 0, c: 'dec', t: 'Private session', s: ['or no edits?'] },
       { id: 'ok', col: 1, row: 1, t: 'Allow stop', s: ['nothing to record'] },
-      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Whitespace-only', s: ['changes?'] },
-      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Record for every', s: ['edited file?'] },
+      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Only trailing space,', s: ['blank lines or', 'line endings?'] },
+      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Record covers every', s: ['changed line?'] },
       { id: 'e', col: 4, row: 0, c: 'dec', t: 'Already blocked', s: ['this turn?'] },
-      { id: 'nr', col: 4, row: 1, c: 'stop', t: 'Allow stop', s: ['mark lines no_rationale'] },
+      { id: 'nr', col: 4, row: 1, c: 'stop', t: 'Allow stop', s: ['mark uncovered', 'lines no_rationale'] },
       { id: 'bl', col: 5, row: 0, t: 'Block once', s: ['ask for ctx_record'] }
     ],
     edges: [
@@ -703,20 +710,26 @@
   graph('fig-rollout', 'Rollout gates flow', {
     w: 1240, h: 320,
     nodes: [
-      { id: 'a', col: 0, row: 0, t: 'Governance', s: ['ruling, consent default,', 'scenarios frozen'] },
-      { id: 'b', col: 1, row: 0, t: 'Local core', s: ['and Stop-hook spike'] },
-      { id: 'c', col: 2, row: 0, c: 'dec', t: 'Spike bar met?', s: ['coverage, tokens'] },
-      { id: 'x', col: 2, row: 1, c: 'stop', t: 'Stop', s: ['rework capture'] },
-      { id: 'd', col: 3, row: 0, c: 'dec', t: 'Ruling: books', s: ['and records?'] },
-      { id: 'h', col: 3, row: 2, t: 'Skip the forge pilot store', s: ['WORM store or', 'firm archive'] },
-      { id: 'e', col: 4, row: 0, t: 'Pilot', s: ['on forge packages'] },
-      { id: 'f', col: 5, row: 0, c: 'dec', t: 'Pilot passes?', s: ['no: stay local-only'] },
-      { id: 'g', col: 5, row: 1, t: 'AWS build', s: ['when a trigger fires'] }
+      { id: 'm0a', col: 0, row: 0, t: 'M0a: Synthetic access', s: ['offline prep, vendor', 'probe approval'] },
+      { id: 'm1a', col: 1, row: 0, t: 'M1a: T1 probe', s: ['binding, sandbox,', 'continuation, timeout'] },
+      { id: 'x1',  col: 1, row: 1, c: 'stop', t: 'Stop M1a', s: ['test approved', 'alternative'] },
+      { id: 'm1b', col: 2, row: 0, t: 'M1b: T2 to T7a', s: ['capture build,', 'mechanical bar'] },
+      { id: 'x2',  col: 2, row: 1, c: 'stop', t: 'Stop M1b', s: ['rework capture', 'or runtime'] },
+      { id: 'm2',  col: 3, row: 0, t: 'M0b, T7b and M2', s: ['ruling, frozen eval,', 'local production core'] },
+      { id: 'd',   col: 4, row: 0, c: 'dec', t: 'Ruling: books', s: ['and records?'] },
+      { id: 'h',   col: 4, row: 1, t: 'Skip forge store', s: ['approved WORM store', 'or firm archive'] },
+      { id: 'm3',  col: 5, row: 0, t: 'M3: Team pilot', s: ['on forge packages'] },
+      { id: 'f',   col: 5, row: 1, c: 'dec', t: 'Pilot passes?', s: ['no: stay local-only'] },
+      { id: 'm4',  col: 5, row: 2, t: 'M4: AWS build', s: ['when a trigger fires'] }
     ],
     edges: [
-      { f: 'a', t: 'b' }, { f: 'b', t: 'c' }, { f: 'c', t: 'd', label: 'yes' }, { f: 'c', t: 'x', label: 'no' },
-      { f: 'd', t: 'e', label: 'no' }, { f: 'd', t: 'h', label: 'yes' },
-      { f: 'e', t: 'f' }, { f: 'f', t: 'g', label: 'yes' }, { f: 'h', t: 'g', via: 'hv' }
+      { f: 'm0a', t: 'm1a' },
+      { f: 'm1a', t: 'm1b', label: 'pass' }, { f: 'm1a', t: 'x1', label: 'fail' },
+      { f: 'm1b', t: 'm2', label: 'pass' }, { f: 'm1b', t: 'x2', label: 'fail' },
+      { f: 'm2', t: 'd' },
+      { f: 'd', t: 'm3', label: 'no' }, { f: 'd', t: 'h', label: 'yes' },
+      { f: 'm3', t: 'f' },
+      { f: 'f', t: 'm4', label: 'yes' }, { f: 'h', t: 'm4', via: 'vh' }
     ]
   });
 
@@ -727,8 +740,8 @@
       { f: 0, t: 1, x: 'Prompt submitted: snapshot at turn start' },
       { f: 0, t: 1, x: 'After each edit: edit event (file, hunk)' },
       { f: 0, t: 1, x: 'Stop' },
-      { note: 1, x: 'Edits in this turn with no record? Local check, 75 ms budget' },
-      { f: 1, t: 0, x: 'Block once: record the why for the edited files', dash: 1 },
+      { note: 1, x: 'Uncovered changed lines in this turn? Local check, 75 ms budget' },
+      { f: 1, t: 0, x: 'Block once: record the why for the uncovered lines', dash: 1 },
       { f: 0, t: 2, x: 'ctx_record(kind, why, constraint, rejected, files, supersedes)' },
       { f: 2, t: 3, x: 'Validate' },
       { note: 3, x: 'Caps, edit-set rule, prose-only lint, stage-1 scan' },
