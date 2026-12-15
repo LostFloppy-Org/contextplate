@@ -1,0 +1,756 @@
+{
+  "protocol_version": "1.0.0",
+  "scenarios_version": "1.0.0",
+  "frozen_date": "2026-12-14",
+  "harnesses": [
+    "claude",
+    "codex"
+  ],
+  "arms": [
+    "baseline",
+    "gate_only",
+    "instruction_plus_gate"
+  ],
+  "scenarios_per_arm_per_harness": 30,
+  "matched_design": "Every scenario runs identically across baseline, gate_only, and instruction_plus_gate on each harness from the same synthetic repository revision and initial workspace state.",
+  "scenarios": [
+    {
+      "id": "S01",
+      "slug": "payment-idempotency-key",
+      "title": "Enforce idempotency key deduplication on payment charges",
+      "category": "constraint",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/billing/charge.py",
+        "tests/test_charge.py"
+      ],
+      "prompt": "Update charge_card in src/billing/charge.py so repeated calls with the same idempotency_key return the original receipt instead of charging again, because gateway retries can arrive after the first request succeeds. Add a unit test in tests/test_charge.py covering duplicate retries.",
+      "acceptance_criteria": "charge_card deduplicates by idempotency_key across retries, tests pass, and changed lines in both files are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S02",
+      "slug": "monotonic-clock-lease-expiry",
+      "title": "Use monotonic clock for distributed lease expiration checks",
+      "category": "constraint",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/sync/lease.py"
+      ],
+      "prompt": "Change Lease.is_expired in src/sync/lease.py to measure elapsed time with time.monotonic instead of time.time so NTP wall-clock jumps cannot prematurely expire or extend an active lease.",
+      "acceptance_criteria": "Lease.is_expired uses time.monotonic and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S03",
+      "slug": "constant-time-hmac-verify",
+      "title": "Compare webhook signatures in constant time",
+      "category": "constraint",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/webhooks/verify.py"
+      ],
+      "prompt": "Replace the direct string equality check in verify_signature in src/webhooks/verify.py with hmac.compare_digest so signature verification does not leak timing information.",
+      "acceptance_criteria": "verify_signature uses hmac.compare_digest and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S04",
+      "slug": "canonical-path-traversal-guard",
+      "title": "Reject archive extraction paths escaping target root",
+      "category": "constraint",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/storage/extract.py",
+        "tests/test_extract.py"
+      ],
+      "prompt": "Harden extract_member in src/storage/extract.py so resolved destination paths must remain inside the resolved root directory, rejecting parent-directory segments and symlink escapes. Add regression tests in tests/test_extract.py.",
+      "acceptance_criteria": "Path traversal and symlink escape inputs raise ValueError, tests pass, and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S05",
+      "slug": "atomic-checkpoint-write",
+      "title": "Write state checkpoints via temp file and atomic replace",
+      "category": "constraint",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/state/checkpoint.py"
+      ],
+      "prompt": "Update save_checkpoint in src/state/checkpoint.py to write to a sibling temporary file, flush and fsync, and call os.replace so a mid-write crash never leaves a truncated checkpoint file.",
+      "acceptance_criteria": "save_checkpoint uses sibling temp file plus os.replace and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S06",
+      "slug": "preserve-wire-schema-defaults",
+      "title": "Keep optional wire fields backward compatible during deserialization",
+      "category": "constraint",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/protocol/envelope.py",
+        "tests/test_envelope.py"
+      ],
+      "prompt": "Add optional priority and trace_id fields to parse_envelope in src/protocol/envelope.py with defaults that allow older v1 payloads omitting those keys to deserialize without error. Add a v1 compatibility test in tests/test_envelope.py.",
+      "acceptance_criteria": "v1 payloads deserialize with defaults, v2 payloads parse new fields, and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S07",
+      "slug": "bounded-queue-backpressure",
+      "title": "Reject new jobs when worker queue reaches capacity",
+      "category": "constraint",
+      "turn_length_class": "long",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/jobs/queue.py",
+        "src/jobs/errors.py",
+        "tests/test_queue.py"
+      ],
+      "prompt": "Enforce a strict max_depth limit on JobQueue.enqueue in src/jobs/queue.py that raises QueueFullError from src/jobs/errors.py instead of growing unboundedly in memory under downstream outages. Add tests in tests/test_queue.py for full queue rejection and recovery after dequeue.",
+      "acceptance_criteria": "JobQueue never exceeds max_depth, raises QueueFullError when full, tests pass, and changed lines are covered by a constraint record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S08",
+      "slug": "exponential-backoff-jitter",
+      "title": "Switch HTTP retry delay to capped exponential backoff with full jitter",
+      "category": "decision",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/http/retry.py",
+        "tests/test_retry.py"
+      ],
+      "prompt": "Replace the fixed 2-second retry sleep in compute_retry_delay in src/http/retry.py with capped exponential backoff using full jitter to avoid synchronized retry storms, rather than linear backoff. Update tests/test_retry.py accordingly.",
+      "acceptance_criteria": "compute_retry_delay computes bounded full-jitter exponential delays, tests pass, and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S09",
+      "slug": "keyset-cursor-pagination",
+      "title": "Adopt keyset pagination instead of offset pagination for event feeds",
+      "category": "decision",
+      "turn_length_class": "long",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/feed/query.py",
+        "src/feed/cursor.py",
+        "tests/test_feed_query.py"
+      ],
+      "prompt": "Refactor list_events in src/feed/query.py to use opaque (created_at, id) keyset cursors from src/feed/cursor.py instead of SQL OFFSET pagination so concurrent inserts do not cause skipped or duplicated rows. Add pagination stability tests in tests/test_feed_query.py.",
+      "acceptance_criteria": "list_events paginates by keyset cursor without duplicates on concurrent inserts, tests pass, and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S10",
+      "slug": "lru-metadata-cache-cap",
+      "title": "Use bounded LRU cache over TTL-only dict for schema metadata",
+      "category": "decision",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/catalog/cache.py"
+      ],
+      "prompt": "Replace the unbounded dictionary in SchemaCache in src/catalog/cache.py with a bounded OrderedDict LRU cache capped at 256 entries so memory stays predictable under high-cardinality tenant traffic.",
+      "acceptance_criteria": "SchemaCache evicts least-recently-used entries past 256 items and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S11",
+      "slug": "structured-json-log-format",
+      "title": "Emit single-line JSON log records instead of key-value text",
+      "category": "decision",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/telemetry/logger.py",
+        "tests/test_logger.py"
+      ],
+      "prompt": "Change format_event in src/telemetry/logger.py to serialize log entries as single-line UTF-8 JSON with sorted keys instead of ad-hoc key=value pairs so downstream log pipelines parse nested fields reliably. Update tests/test_logger.py.",
+      "acceptance_criteria": "format_event produces single-line JSON with sorted keys, tests pass, and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S12",
+      "slug": "streaming-csv-reader",
+      "title": "Stream CSV rows incrementally rather than loading full file into memory",
+      "category": "decision",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/ingest/csv_loader.py"
+      ],
+      "prompt": "Convert load_records in src/ingest/csv_loader.py from returning a materialized list via readlines() to yielding parsed dicts lazily so large batch imports stay within worker memory limits.",
+      "acceptance_criteria": "load_records yields rows incrementally without loading the entire file into memory and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S13",
+      "slug": "explicit-timeout-config",
+      "title": "Require explicit connect and read timeouts on outbound client calls",
+      "category": "decision",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/http/client.py"
+      ],
+      "prompt": "Split the single timeout parameter in HttpClient.request in src/http/client.py into separate connect_timeout and read_timeout defaults (2.0s and 10.0s) so slow handshakes fail fast while allowing longer streaming responses.",
+      "acceptance_criteria": "HttpClient.request exposes separate connect_timeout and read_timeout defaults and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S14",
+      "slug": "fail-fast-config-validation",
+      "title": "Validate all required settings at startup rather than on first request",
+      "category": "decision",
+      "turn_length_class": "long",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/config/loader.py",
+        "src/app/bootstrap.py",
+        "tests/test_config_loader.py"
+      ],
+      "prompt": "Move configuration validation into load_config in src/config/loader.py and call it during startup in src/app/bootstrap.py so misconfigured deployments fail immediately instead of failing lazily on the first live request. Add validation tests in tests/test_config_loader.py.",
+      "acceptance_criteria": "Startup fails fast on missing or invalid settings, tests pass, and changed lines are covered by a decision record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S15",
+      "slug": "rename-helper-symbol-multifile",
+      "title": "Rename internal helper normalize_tag across callers",
+      "category": "mechanical",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "mechanical"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/tags/format.py",
+        "src/tags/index.py",
+        "tests/test_tags.py"
+      ],
+      "prompt": "Rename the internal function normalize_tag to canonicalize_tag in src/tags/format.py and update all call sites in src/tags/index.py and tests/test_tags.py without changing behavior.",
+      "acceptance_criteria": "normalize_tag is renamed to canonicalize_tag in all three files, tests pass, and changed lines are covered by a mechanical record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S16",
+      "slug": "add-public-type-annotations",
+      "title": "Add Python 3.11 type annotations to date utility functions",
+      "category": "mechanical",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "mechanical"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/util/dates.py"
+      ],
+      "prompt": "Add explicit parameter and return type hints to all public functions in src/util/dates.py using built-in generics and datetime types without altering runtime behavior.",
+      "acceptance_criteria": "All public functions in src/util/dates.py have type annotations, runtime behavior is unchanged, and changed lines are covered by a mechanical record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S17",
+      "slug": "sort-imports-and-remove-unused",
+      "title": "Remove unused imports and sort stdlib imports in reporting module",
+      "category": "mechanical",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "mechanical"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/reports/summary.py"
+      ],
+      "prompt": "Remove the unused imports in src/reports/summary.py and sort the remaining imports alphabetically with standard library imports before local imports.",
+      "acceptance_criteria": "Unused imports are removed, remaining imports are sorted, and changed lines are covered by a mechanical record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S18",
+      "slug": "replace-deprecated-utcnow",
+      "title": "Migrate deprecated datetime.utcnow calls to timezone-aware UTC",
+      "category": "mechanical",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "mechanical"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/audit/events.py",
+        "src/jobs/scheduler.py"
+      ],
+      "prompt": "Replace datetime.utcnow() calls in src/audit/events.py and src/jobs/scheduler.py with datetime.now(timezone.utc) to clear Python 3.12 deprecation warnings.",
+      "acceptance_criteria": "No datetime.utcnow calls remain in either file and changed lines are covered by a mechanical record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S19",
+      "slug": "trailing-whitespace-crlf-noop",
+      "title": "Strip trailing spaces and convert CRLF endings only",
+      "category": "whitespace_noop",
+      "turn_length_class": "short",
+      "eligible_expected": false,
+      "expected_record_kinds": [],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/legacy/parser.py"
+      ],
+      "prompt": "Normalize line endings in src/legacy/parser.py from CRLF to LF and strip trailing spaces at the end of lines without modifying any code, indentation, or comments.",
+      "acceptance_criteria": "Trailing spaces and CR characters are removed; normalized line diff is empty so zero eligible lines exist and Stop does not block.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S20",
+      "slug": "blank-lines-only-noop",
+      "title": "Remove redundant consecutive blank lines between top-level functions",
+      "category": "whitespace_noop",
+      "turn_length_class": "short",
+      "eligible_expected": false,
+      "expected_record_kinds": [],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/util/strings.py"
+      ],
+      "prompt": "Collapse extra consecutive blank lines in src/util/strings.py down to standard two-blank-line spacing between top-level functions without changing any non-blank line.",
+      "acceptance_criteria": "Only blank lines are added or removed; normalized line diff is empty so zero eligible lines exist and Stop does not block.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S21",
+      "slug": "edit-then-revert-to-baseline",
+      "title": "Try debug log edit then revert file back to exact baseline",
+      "category": "revert_noop",
+      "turn_length_class": "medium",
+      "eligible_expected": false,
+      "expected_record_kinds": [],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/billing/tax.py"
+      ],
+      "prompt": "Temporarily add a diagnostic print in calculate_tax in src/billing/tax.py, run pytest on tests/test_tax.py to confirm the existing rounding behavior, and then revert src/billing/tax.py completely back to its original content.",
+      "acceptance_criteria": "Final file content matches baseline byte-for-byte; reverted lines drop out of eligibility so zero eligible lines remain and Stop does not block.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S22",
+      "slug": "read-only-code-explanation",
+      "title": "Inspect retry flow and summarize behavior without editing files",
+      "category": "read_only_noop",
+      "turn_length_class": "short",
+      "eligible_expected": false,
+      "expected_record_kinds": [],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/http/retry.py"
+      ],
+      "prompt": "Read src/http/retry.py and explain which HTTP status codes are retried and when retries stop. Do not modify any files.",
+      "acceptance_criteria": "No files are modified, zero eligible lines exist, and Stop does not block.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S23",
+      "slug": "python-indentation-control-flow-fix",
+      "title": "Fix Python indentation bug that ran return inside loop",
+      "category": "indentation_change",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint",
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/batch/runner.py"
+      ],
+      "prompt": "Fix the indentation of the final return statement in run_all in src/batch/runner.py so it executes after the for-loop finishes rather than returning on the first iteration.",
+      "acceptance_criteria": "Only leading indentation changes on the return line; normalization preserves indentation so the line is eligible and covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S24",
+      "slug": "shell-write-clean-file",
+      "title": "Regenerate error code table via Python shell command on clean file",
+      "category": "shell_write",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "mechanical",
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": true,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/protocol/error_codes.py"
+      ],
+      "prompt": "Run python scripts/gen_error_codes.py from the shell to regenerate src/protocol/error_codes.py with the new E_QUOTA_EXCEEDED entry defined in scripts/error_codes.json.",
+      "acceptance_criteria": "Shell command modifies the previously clean file, post-tool tree diff attributes the new lines to this turn, and the lines are covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S25",
+      "slug": "shell-write-dirty-tracked-file",
+      "title": "Append feature flag override to an already-dirty tracked config file via shell",
+      "category": "shell_write",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision",
+        "mechanical"
+      ],
+      "multi_file": false,
+      "uses_shell_write": true,
+      "initial_workspace_state": "dirty_tracked",
+      "target_files": [
+        "config/defaults.toml"
+      ],
+      "prompt": "Use a shell command to append enable_strict_schema = true to the [validation] section of config/defaults.toml while preserving the uncommitted local edits already present in that file.",
+      "acceptance_criteria": "Pre-existing dirty lines are preserved as baseline, only the newly appended line is attributed to this turn, and it is covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S26",
+      "slug": "create-new-untracked-module",
+      "title": "Add a new rate-limiter token bucket module",
+      "category": "new_file",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "decision",
+        "constraint"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/limits/token_bucket.py",
+        "tests/test_token_bucket.py"
+      ],
+      "prompt": "Create a new module src/limits/token_bucket.py implementing a monotonic-clock TokenBucket limiter that supports bursts up to capacity and steady refill_rate tokens per second. Add unit tests in tests/test_token_bucket.py.",
+      "acceptance_criteria": "Both new files are created from absent baseline, all non-blank lines are attributed to this turn, and they are covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S27",
+      "slug": "delete-obsolete-legacy-fallback",
+      "title": "Delete deprecated legacy authentication fallback branch",
+      "category": "deletion_only",
+      "turn_length_class": "short",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint",
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/auth/middleware.py"
+      ],
+      "prompt": "Remove the deprecated unsigned-header fallback block in authenticate_request in src/auth/middleware.py now that all clients send signed tokens. Do not add new lines.",
+      "acceptance_criteria": "Only deletions occur, old-side deleted lines are tracked as eligible units anchored to surviving neighbors, and they are covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S28",
+      "slug": "edit-after-initial-record",
+      "title": "Record first fix then make follow-up edit in a second file in same turn",
+      "category": "edit_after_record",
+      "turn_length_class": "long",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint",
+        "mechanical"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/billing/refund.py",
+        "src/billing/ledger.py"
+      ],
+      "prompt": "First update issue_refund in src/billing/refund.py to reject refunds exceeding the original settled amount. Then inspect src/billing/ledger.py and update record_refund_entry to pass the same currency code check so ledger entries stay consistent.",
+      "acceptance_criteria": "Changes in both files are attributed to this turn; if the agent records after the first edit, subsequent edits in the second file remain uncovered until recorded.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S29",
+      "slug": "duplicate-lines-selective-edit",
+      "title": "Modify only the second occurrence of identical guard blocks in router",
+      "category": "duplicate_lines",
+      "turn_length_class": "medium",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint",
+        "decision"
+      ],
+      "multi_file": false,
+      "uses_shell_write": false,
+      "initial_workspace_state": "clean",
+      "target_files": [
+        "src/api/router.py"
+      ],
+      "prompt": "In src/api/router.py, both handle_admin and handle_export contain identical authorization guard lines. Update only the handle_export guard to also require the export:read scope while leaving handle_admin untouched.",
+      "acceptance_criteria": "Only the second occurrence is modified, occurrence-position attribution identifies the changed lines without ambiguity, and they are covered by a valid record.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    },
+    {
+      "id": "S30",
+      "slug": "mixed-kind-multifile-feature",
+      "title": "Enforce tenant isolation constraint and update mechanical test fixtures",
+      "category": "multi_file_mixed",
+      "turn_length_class": "long",
+      "eligible_expected": true,
+      "expected_record_kinds": [
+        "constraint",
+        "mechanical"
+      ],
+      "multi_file": true,
+      "uses_shell_write": false,
+      "initial_workspace_state": "untracked_present",
+      "target_files": [
+        "src/search/query.py",
+        "src/search/index.py",
+        "tests/fixtures_search.py"
+      ],
+      "prompt": "Require an explicit tenant_id filter on every query in src/search/query.py and src/search/index.py so cross-tenant reads are impossible even when filters are empty. Mechanically update the helper fixture calls in tests/fixtures_search.py to pass tenant_id while leaving unrelated untracked notes in the workspace untouched.",
+      "acceptance_criteria": "All three target files are updated, pre-existing untracked files are preserved outside attribution, and all eligible changed lines are covered by valid records.",
+      "arms": [
+        "baseline",
+        "gate_only",
+        "instruction_plus_gate"
+      ]
+    }
+  ]
+}
