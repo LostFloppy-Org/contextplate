@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "description": "Synthetic organizational denylist for M1 ctx validation tests. All entries are fabricated and use RFC 2606 .invalid domains or clearly synthetic prefixes.",
+  "literals": [
+    {
+      "id": "deny-lit-codename",
+      "value": "PROJECT_OBSIDIAN_VAULT",
+      "case_sensitive": false,
+      "description": "Synthetic confidential project codename"
+    },
+    {
+      "id": "deny-lit-ledger-host",
+      "value": "ledger-prod.example-corp.invalid",
+      "case_sensitive": false,
+      "description": "Synthetic internal production hostname"
+    },
+    {
+      "id": "deny-lit-db-cluster",
+      "value": "SYNTH_CORP_DB_PRIMARY",
+      "case_sensitive": true,
+      "description": "Synthetic internal database cluster identifier"
+    },
+    {
+      "id": "deny-lit-client-code",
+      "value": "CLIENT_OMEGA_9941",
+      "case_sensitive": false,
+      "description": "Synthetic restricted client identifier"
+    }
+  ],
+  "patterns": [
+    {
+      "id": "deny-pat-synth-token",
+      "regex": "\\bCTXP_SYNTH_[A-Z0-9]{12}\\b",
+      "flags": "",
+      "description": "Synthetic internal service token prefix"
+    },
+    {
+      "id": "deny-pat-synth-account",
+      "regex": "\\bACCT-SYNTH-[0-9]{6}\\b",
+      "flags": "",
+      "description": "Synthetic customer account number format"
+    },
+    {
+      "id": "deny-pat-internal-domain",
+      "regex": "\\b[a-z0-9-]+\\.internal\\.example-corp\\.invalid\\b",
+      "flags": "i",
+      "description": "Synthetic internal corporate subdomain"
+    }
+  ]
+}
